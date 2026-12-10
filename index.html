@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ISMS-P 연동 지도</title>
+<meta name="claude:search" content="ISMS-P 인증기준 항목과 할 일, 문서, 증적의 연결을 보여 주는 지도입니다. 관리체계·보호대책·개인정보 영역을 분야 상자로 나눠 항목마다 할 일을 표시하고, 항목을 누르면 할 일·문서·증적 수, 요구사항, 자주 지적되는 결함, 할 일 카드를 오른쪽에 보여 주며 운영명세서 초안을 엑셀로 내려받을 수 있습니다. 어두운 갈색 머리띠에 영역별 연결 현황 막대가 있고, 휴대폰에서는 분야별 목록으로 바뀝니다. 컴플라이언스 매핑, 통제 항목 연관도.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
+<script src="lib/d3.min.js"></script>
+<style>
+/* VOICE work: a planning board for one security lead
+   IDEA a printed control map pinned to a desk, ruled and colour-coded like the ISMS-P 운영명세서
+   PICTURE the linkage graph itself, first thing under a slim header band
+   COLOUR paper ground, ink text, Silas palette: green 관리체계, ink-blue 보호대책, coral 개인정보, gold 할 일; navy header band
+   TYPE Pretendard 800 for titles, Pretendard for text
+   LAYOUT header band full width; map (left, wide) and detail cards (right); stacks under 900px */
+:root{--bg:#F4EFE7;--surface:#FFFFFF;--soft:#FAF6EF;--ink:#1A2238;--muted:#6B6560;--line:#E4DACB;--band:#4A4744;--band-ink:#FFFFFF;--gold:#F9C846;--accent:#2E8A72;--accent-soft:#E4F2EC;--danger:#B3363B;--c-ctl:#3B5B9A;--c-priv:#C94F53;--c-task:#C08F12;--c-tip:#7A4FD6;--tip-soft:#F3EEFB;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171C;--surface:#1E2128;--soft:#23262E;--ink:#EEE8DF;--muted:#A79F95;--line:#343841;--band:#2A2826;--band-ink:#F5EBDB;--gold:#F9C846;--accent:#5CC2A4;--accent-soft:#1B332C;--danger:#FF8A86;--c-ctl:#8FA9E6;--c-priv:#F08A8D;--c-task:#F2C14E;--c-tip:#B9A2FF;--tip-soft:#2A2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15171C;--surface:#1E2128;--soft:#23262E;--ink:#EEE8DF;--muted:#A79F95;--line:#343841;--band:#2A2826;--band-ink:#F5EBDB;--gold:#F9C846;--accent:#5CC2A4;--accent-soft:#1B332C;--danger:#FF8A86;--c-ctl:#8FA9E6;--c-priv:#F08A8D;--c-task:#F2C14E;--c-tip:#B9A2FF;--tip-soft:#2A2440;color-scheme:dark}
+:root[data-theme="light"]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:15px;line-height:1.55;overflow-x:clip;-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;transition:border-color .15s,background .15s}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+input:not([type=checkbox]),select{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:var(--band-ink)}
+header{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;justify-content:space-between;padding:22px max(24px,env(safe-area-inset-left,0px)) 6px;max-width:1840px;margin:0 auto}
+header h1{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:0;color:var(--band-ink)}
+.scope{font-size:13px;font-weight:700;color:#1A2238;background:var(--gold);border-radius:999px;padding:4px 11px;margin-left:10px;white-space:nowrap;vertical-align:5px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tools button,.tools select{background:transparent;color:var(--band-ink);border:1px solid rgba(255,255,255,.32);border-radius:9px;padding:8px 13px;width:auto;font-size:14px}
+.tools select option{color:#1A2238;background:#fff}
+.tools button:hover,.tools select:hover{border-color:var(--band-ink);background:rgba(255,255,255,.08)}
+.tools #btn-export{background:var(--gold);border-color:var(--gold);color:#1A2238;font-weight:700}
+.tools #btn-export:hover{background:#FFD866}
+.tools button[aria-pressed="true"]{background:var(--band-ink);color:var(--band)}
+.card.crit{background:var(--soft);border-color:var(--line)}
+.card.crit h3{color:var(--accent)}
+#status{max-width:1840px;margin:0 auto;padding:0 24px 12px;font-size:13px;color:var(--band-ink);opacity:.78;min-height:20px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:1840px;margin:0 auto;padding:0 24px 20px}
+.stats:empty{display:none}
+.st{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);border-radius:12px;padding:10px 14px 12px;color:var(--band-ink)}
+.st-h{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;opacity:.9}
+.st-h i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.st-n{display:flex;align-items:baseline;gap:6px;margin:2px 0 6px}
+.st-n b{font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.st-n span{font-size:13px;opacity:.8}
+.st-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden}
+.st-bar span{display:block;height:100%;border-radius:3px}
+.st-s{font-size:12.5px;margin-top:6px;opacity:.85}
+.st-s em{font-style:normal;color:#FFB4B6;font-weight:700}
+</style>
+<div class="top">
+<header>
+  <div><h1 style="display:inline">ISMS-P 연동 지도</h1><span class="scope" id="scope">간편인증 62개 항목</span></div>
+  <div class="tools">
+    <select id="num-mode" aria-label="항목 번호 체계"><option value="simple">기준: 간편인증(별표 7의2) 62개</option><option value="basic">기준: 일반 인증 101개</option></select>
+    <button id="btn-view" type="button">두 열로 보기</button>
+    <button id="btn-export" type="button" title="현재 기준(간편/일반)의 항목별 할 일·문서·증적을 운영명세서 양식 칸에 맞춰 엑셀로 내려받습니다">운영명세서 초안 내려받기</button>
+    <button id="btn-edit" type="button" aria-pressed="false">편집</button>
+    <button id="btn-add-link" type="button" hidden>연결 추가</button>
+    <button id="btn-add-item" type="button" hidden>항목 추가</button>
+  </div>
+</header>
+<div id="status" role="status">데이터를 불러오는 중입니다.</div>
+<div id="stats" class="stats" aria-label="영역별 연결 현황"></div>
+</div>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:20px;max-width:1840px;margin:0 auto;padding:20px 24px 28px;align-items:start}
+main.g{grid-template-columns:minmax(0,1fr) 340px}
+@media (max-width:900px){main,main.g{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
+@media (max-width:600px){main{padding:14px 16px 20px}.panel{padding:14px}header{padding-inline:16px}#status{padding-inline:16px}}
+.cols{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:0 4px 8px}
+#map{display:block;width:100%;height:auto}
+#mlist{display:none}
+.ml-a{margin:4px 0 14px}
+.ml-a h3{font-size:17px;font-weight:800;margin:6px 0 4px;letter-spacing:-.01em}
+.ml-mgmt h3{color:var(--accent)}.ml-ctl h3{color:var(--c-ctl)}.ml-priv h3{color:var(--c-priv)}
+.ml-d{font-size:12.5px;color:var(--muted);margin:10px 0 4px;font-weight:600}
+.ml-i{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;border:none;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:11px 4px;min-height:44px}
+.ml-i.on{background:var(--soft);box-shadow:inset 3px 0 0 var(--ink)}
+.ml-c{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ml-n{font-size:15px;font-weight:600}
+.ml-k{font-size:12px;font-weight:700;color:#1A2238;background:var(--gold);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.ml-k.zero{background:none;color:var(--c-priv);border:1px solid currentColor}
+@media (max-width:600px){#map,#bar,.opts,#cols{display:none!important}#mlist{display:block}.stats{gap:6px;padding:0 16px 14px}.st{padding:8px 10px}.st-n b{font-size:20px}.st-s,.st-bar{display:none}.st-h{font-size:12px}#btn-view,.scope{display:none}.tools{gap:6px}.tools button,.tools select{padding:7px 10px;font-size:13px}header{padding-top:16px}header h1{font-size:24px}}
+#map .node{cursor:pointer}
+#map:not(.g) text{font-size:15px}
+.card.tip{background:var(--tip-soft);border-color:var(--c-tip)}
+.card.tip h3,.card.tip summary{color:var(--c-tip);font-weight:700}
+.card.tip summary{cursor:pointer;font-size:15px}
+.tipi{padding:10px 0 2px;border-top:1px solid var(--line);margin-top:10px}
+.tipi:first-of-type{border-top:none;margin-top:4px}
+.tiph{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:baseline;justify-content:space-between}
+.tiph b{font-size:14px;color:var(--ink)}
+.tipi p{margin:6px 0 4px;font-size:14px;line-height:1.65;color:var(--ink)}
+.tipi .badge{font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid var(--c-tip);color:var(--c-tip);white-space:nowrap}
+.tipi .badge.draft{border-color:var(--muted);color:var(--muted);border-style:dashed}
+.tipform{display:grid;gap:6px;margin-top:10px}
+.tipform textarea{min-height:90px;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.tipnote{font-size:12px;color:var(--muted);margin:10px 0 0}
+.tipi .badge.ext{border-color:var(--ink);color:var(--ink)}
+.tipi p.tipref{font-size:12px;color:var(--muted);margin:0 0 4px}
+.card.defect h3{font-size:15px}
+.card.defect .defi{margin:6px 0;font-size:14px;line-height:1.65;color:var(--ink)}
+.card.defect summary{cursor:pointer;font-size:13px;color:var(--accent);margin-top:4px}
+#map .gn.gonly circle{stroke:var(--ink);stroke-width:1.8;stroke-dasharray:3 2.2}
+.tipdot{fill:var(--c-tip);stroke:var(--surface);stroke-width:1.2;pointer-events:none}
+.card.hot{border-color:var(--c-task);box-shadow:0 0 0 2px var(--c-task)}
+.card{transition:box-shadow .3s ease,border-color .3s ease}
+#map.g{height:auto;cursor:grab;touch-action:none}
+.bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted);padding:10px 0 8px}
+.bar label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+.bar button{padding:3px 11px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.legend i.d{border-radius:2px;transform:rotate(45deg);background:var(--muted)}
+.legend i.t{border-radius:2px;background:var(--c-task)}
+.legend i.t.td{background:radial-gradient(circle,var(--surface) 0 2px,var(--c-task) 2.6px)}
+.legend i.t.d{background:var(--surface);border:2px solid var(--c-task);box-sizing:border-box}
+#keys{font-size:14px;color:var(--ink);padding:8px 0;margin:0;border:none;background:none}
+#keys i{width:13px;height:13px;vertical-align:-1px}
+#keys b{font-weight:600}
+.legend i.e{border-radius:2px;transform:rotate(45deg);border:2px solid var(--muted)}
+#hits{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow:auto;padding:8px 0;font-size:13px;color:var(--muted)}
+#hits:empty{padding:4px 0}
+#hits button{font-size:13px;padding:3px 9px;text-align:left}
+#hits button b{font-weight:400;color:var(--muted);margin-right:6px}
+#filters{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:13px;color:var(--muted);padding-bottom:8px}
+#filters label{display:inline-flex;gap:5px;align-items:center;cursor:pointer;color:var(--ink)}
+#filters button{font-size:13px;padding:3px 9px}
+#groups{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--muted);padding-bottom:8px}
+#groups .chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 9px;color:var(--ink)}
+#groups .chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+#groups .chip button{border:none;background:none;padding:0 6px;color:var(--muted)}
+#group-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:8px}
+#group-form select,#group-form input{width:auto;padding:4px 8px;font-size:13px}
+#group-form input{flex:1;min-width:120px}
+#group-form button{font-size:13px;padding:4px 10px}
+.edge{stroke:var(--muted);stroke-opacity:.55;stroke-width:1.2;fill:none}
+#map .edge{transition:opacity .5s ease,stroke .5s ease,stroke-width .5s ease}
+#map .gn{transition:opacity .5s ease}
+#map .gl text{transition:opacity .3s ease}
+#map .gn circle,#map .gn rect{transition:stroke .5s ease,stroke-width .5s ease,fill .5s ease}
+.edge.flow{stroke:var(--ink);stroke-width:2;pointer-events:none}
+#map .edge.flow:not(.show){opacity:0!important}
+.edge.flow.show{opacity:1}
+.arrh{fill:var(--ink)}
+.edge.flow.on{stroke:var(--ink);stroke-width:2.4}
+.edge.far{opacity:.22;stroke-width:.8}
+.edge.dim{opacity:.25}.edge.far.dim{opacity:.06}
+#map .edge.on{opacity:1;stroke:var(--accent);stroke-opacity:1;stroke-width:1.8}
+.gn circle,.gn rect{stroke:var(--surface);stroke-width:1.5}
+.k-mgmt circle{fill:var(--accent)}.k-ctl circle{fill:var(--c-ctl)}.k-priv circle{fill:var(--c-priv)}.k-doc rect{fill:var(--muted)}.k-task rect{fill:var(--c-task)}.k-ev rect{fill:var(--surface);stroke:var(--muted);stroke-width:2}
+#map .k-task rect.hollow{fill:var(--surface);stroke:var(--c-task);stroke-width:2.5}
+#map .k-task circle.dot{fill:var(--surface);stroke:none;pointer-events:none}
+.labels{pointer-events:none}
+.gl text{font-size:15px;font-weight:600;fill:var(--ink);opacity:0;pointer-events:none;paint-order:stroke;stroke:var(--surface);stroke-width:3px;user-select:none}
+.gl.lab text{opacity:1}
+.gl.lab text.tc,.gl.lab.brief text.tf{opacity:0}
+.gl.lab.brief text.tc{opacity:1}
+.gl.always text.tf{opacity:1;font-size:14px;font-weight:500;stroke-width:2px}
+.gl.always.dim text.tf{opacity:.3}
+.gl.always.lab text.tf{font-weight:700}
+.gn.dim{opacity:.16}
+#map .edge.on{stroke-width:2.4}
+#map .edge.on.k-m{stroke:var(--accent)}
+#map .edge.on.k-d{stroke:var(--c-ctl)}
+#map .edge.on.k-e{stroke:var(--c-priv);stroke-dasharray:7 5}
+#map .edge.on.k-i{stroke:var(--c-task);stroke-width:3}
+#map .gn.end circle,#map .gn.end rect{stroke:var(--ink);stroke-width:2.2}
+#map .gn.end.k-doc rect,#map .gn.end.k-ev rect{transform:rotate(45deg) scale(1.6)}
+#map .gn.end.k-doc rect{fill:var(--c-ctl)}
+#map .gn.end.k-ev rect{stroke:var(--c-priv)}
+.bundles{pointer-events:none}
+.bline{fill:none;stroke-width:4;stroke-linecap:round}
+.bbox{fill:none;stroke-width:2.4}
+.bline.k-m,.bbox.k-m{stroke:var(--accent)}.btext.k-m{fill:var(--accent)}
+.bbox.thin{stroke-width:1.4;stroke-opacity:.75}
+.bline.k-d,.bbox.k-d{stroke:var(--c-ctl)}.bline.k-e,.bbox.k-e{stroke:var(--c-priv)}
+.bline.k-e{stroke-dasharray:9 7}
+.btext{font-size:15px;font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+.btext.k-d{fill:var(--c-ctl)}.btext.k-e{fill:var(--c-priv)}
+#refs{max-width:1840px;margin:18px auto 0;padding:0 24px}
+#refs h2{font-size:16px;margin:0 0 8px;color:var(--ink)}
+#refs-date{font-size:13px;font-weight:400;color:var(--muted);margin-left:6px}
+.refs-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+#refs table{width:100%;border-collapse:collapse;font-size:14px;min-width:720px}
+#refs th,#refs td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line);color:var(--ink);line-height:1.55}
+#refs th{font-weight:600;background:var(--bg);white-space:nowrap}
+#refs tr:last-child td{border-bottom:none}
+#refs td:nth-child(2){white-space:normal;min-width:260px}
+#refs a{color:var(--accent)}
+#fixbar,#seedbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;font-size:14px;padding:9px 12px;margin:0 0 10px;border:1px solid color-mix(in srgb,var(--gold) 70%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--gold) 14%,var(--surface));color:var(--ink)}
+#linekey{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;padding:8px 0;margin:0;border-top:1px solid var(--line);color:var(--ink)}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;align-items:flex-start}
+.howto{border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:0 12px;flex:0 1 auto}
+.howto[open]{flex:1 1 100%;padding-bottom:6px}
+#viewopts #filters{padding-top:10px}
+.howto>summary{cursor:pointer;font-size:14px;font-weight:600;padding:9px 0;color:var(--ink);list-style-position:inside}
+.howto[open]>summary{border-bottom:1px solid var(--line)}
+.howto p{margin:8px 0;font-size:13px;color:var(--muted)}
+#filters label{border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 7px;background:var(--surface);color:var(--muted)}
+#filters label:has(input:checked){color:var(--ink);border-color:color-mix(in srgb,var(--ink) 35%,var(--line))}
+#filters input{accent-color:var(--ink)}
+#linekey i{display:inline-block;width:26px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+#map .edge.off{opacity:0!important;pointer-events:none}
+.area{fill:var(--bg);stroke:var(--line);stroke-width:1.5;pointer-events:none}
+.zone{fill:var(--surface);stroke:var(--muted);stroke-opacity:.55;stroke-width:1.2;stroke-dasharray:6 5;pointer-events:none}
+.zones text{pointer-events:none;user-select:none}
+.zone-t{font-size:14px;font-weight:700;fill:var(--muted)}
+.zone-a{font-size:20px;font-weight:800;letter-spacing:-.01em}
+.zone-s{font-size:19px;font-weight:700;fill:var(--ink)}
+.zone-a.z-mgmt{fill:var(--accent)}.zone-a.z-ctl{fill:var(--c-ctl)}.zone-a.z-priv{fill:var(--c-priv)}
+.gn.sel circle,.gn.sel rect{stroke:var(--ink);stroke-width:2.5}
+</style>
+<main>
+  <section class="panel" aria-label="항목 연결 지도">
+    <input id="q" type="search" placeholder="이름이나 분류로 검색 (예: 백업, 보호대책, 대표이사)" aria-label="연동 지도 검색" autocomplete="off">
+    <div id="hits" aria-live="polite"></div>
+    <div class="cols" id="cols"><span>관리체계 항목</span><span>선택한 항목의 할 일</span><span>보호대책·개인정보 항목</span></div>
+    <div class="bar" id="bar">
+      <span class="legend"><span><i style="background:var(--accent)"></i>관리체계</span><span><i style="background:var(--c-ctl)"></i>보호대책</span><span><i style="background:var(--c-priv)"></i>개인정보</span><span id="lg-only" hidden><i style="background:transparent;border:1.8px dashed var(--ink);box-sizing:border-box"></i>일반 인증에만 있는 항목</span><span><i style="background:var(--c-tip);width:8px;height:8px"></i>조언 있음</span><span><i class="t"></i>할 일</span><span><i class="d"></i>문서</span><span><i class="e"></i>증적</span></span>
+      <span><button type="button" id="z-fit">화면 맞춤</button></span>
+    </div>
+    <div class="opts">
+    <details class="howto" id="howto"><summary>지도 읽는 법</summary>
+      <p>점에 마우스를 올리면 연결선을 미리 보여 주고, 누르면 고정합니다. 고정 중에는 연결된 것에만 반응하며, 빈 곳을 누르면 해제합니다. 할 일에 마우스를 올리면 선후 순서가 화살표로 나타납니다.</p>
+      <div class="legend" id="keys"><b>할 일 네모 읽는 법</b><span><i class="t"></i>주어진 양식을 그대로 사용 (빈칸만 채움)</span><span><i class="t td"></i>주어진 양식에 회사가 값을 정해 넣음</span><span><i class="t d"></i>양식 없이 회사가 직접 작성</span></div>
+    <div id="linekey"><b>연결선 읽는 법</b><span><i style="border-color:var(--accent)"></i>관리체계 항목에서 옴</span><span><i style="border-color:var(--c-task)"></i>이 항목의 할 일</span><span><i style="border-color:var(--c-ctl)"></i>사용하는 문서</span><span><i style="border-color:var(--c-priv);border-top-style:dashed"></i>남기는 증적</span><span><i style="border-color:var(--ink);border-top-width:5px"></i>굵은 선 = 같은 종류의 선이 5개 이상일 때의 묶음</span></div>
+    </details>
+    <details class="howto" id="viewopts"><summary>표시 설정</summary>
+    <div id="filters" role="group" aria-label="그래프에 표시할 종류"></div>
+    <div id="groups"></div>
+    <form id="group-form" hidden>
+      <select id="gf-field" aria-label="색 그룹 조건의 기준"><option value="all">전체</option><option value="approval">승인</option><option value="docs">문서</option><option value="domain">분야</option><option value="from">관리체계 항목</option></select>
+      <input id="gf-text" maxlength="40" placeholder="포함할 단어 (예: 대표이사)" aria-label="색 그룹 조건의 단어">
+      <i id="gf-dot" aria-hidden="true" style="width:14px;height:14px;border-radius:50%;display:inline-block;flex:none"></i>
+      <select id="gf-color" aria-label="색"></select>
+      <button type="submit">색 그룹 추가</button>
+    </form>
+    </details>
+    </div>
+    <div id="fixbar" hidden><span>이해하기 쉽게 다듬은 문구 <b id="fix-n">0</b>건이 화면에만 적용되어 있습니다. 지도 데이터에도 반영하려면 저장하세요.</span><button id="fix-save" type="button">내 지도에 저장</button></div>
+    <div id="seedbar" hidden><span>일반 인증에만 있는 39개 항목과 그 할 일은 <b>초안 미리보기</b>입니다(검증 전). 수정하려면 먼저 내 지도에 저장하세요.</span><button id="seed-save" type="button">초안을 내 지도에 저장</button></div>
+    <svg id="map" viewBox="0 0 640 60" role="img" aria-label="인증기준 항목, 할 일, 문서의 연결 그래프"></svg>
+    <nav id="mlist" aria-label="인증기준 항목 목록"></nav>
+  </section>
+
+<style>
+#head{font-size:19px;font-weight:800;letter-spacing:-.01em;line-height:1.3;margin:0 0 12px}
+#cards{display:flex;flex-direction:column;gap:12px}
+.card{border:1px solid var(--line);border-radius:12px;padding:13px 15px}
+.card h3{font-size:15px;font-weight:600;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.sum div{display:flex;flex-direction:column;align-items:center;padding:10px 4px;border-left:1px solid var(--line)}
+.sum div:first-child{border-left:none;background:color-mix(in srgb,var(--gold) 22%,var(--surface))}
+.sum b{font-size:22px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.sum span{font-size:12px;color:var(--muted);white-space:nowrap}
+.sum .z b{color:var(--muted);font-weight:500}
+.card .req{margin:0 0 6px;font-size:14px;line-height:1.7}
+.cmp summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}
+.cmp[open] summary{margin-bottom:6px}
+.card .tt{margin:2px 0 6px;font-size:15.5px;font-weight:700;line-height:1.45}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chip{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 9px;color:var(--muted);white-space:nowrap}
+.chip.m-t{background:var(--c-task);border-color:var(--c-task);color:#1A2238}
+.chip.m-td{border-color:var(--c-task);color:var(--ink)}
+.chip.m-d{border-style:dashed;border-color:var(--c-task);color:var(--ink)}
+.card h3 button.jump{border:none;background:none;padding:0;color:var(--muted);font-weight:600;font-size:13px;text-align:left}
+.row{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;font-size:14px;padding:2px 0}
+.row span:first-child{font-size:13px}
+.row span:first-child{color:var(--muted)}
+.acts{display:flex;gap:6px}
+.acts button{font-size:13px;padding:3px 9px}
+.empty{color:var(--muted);font-size:14px}
+form.editor{border:1px solid var(--accent);border-radius:10px;padding:14px;margin-bottom:12px;display:grid;gap:10px}
+form.editor label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+form.editor .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.err{color:var(--danger);font-size:13px;min-height:18px}
+footer{max-width:1840px;margin:0 auto;padding:0 24px 28px;font-size:13px;color:var(--muted)}
+</style>
+  <section class="panel" aria-label="선택한 항목의 연결 상세">
+    <h2 id="head">항목을 선택하면 연결된 항목이 표시됩니다</h2>
+
+    <form class="editor" id="link-form" hidden>
+      <div class="two">
+        <label>관리체계 항목<select id="lf-from"></select></label>
+        <label>보호대책·개인정보 항목<select id="lf-to"></select></label>
+      </div>
+      <label>할 일<input id="lf-task" maxlength="120" placeholder="공용 계정 예외 조항 작성"></label>
+      <label>구분<select id="lf-mode"><option value="">자동 (관리체계 항목에 따라 정함)</option><option value="t">기본 양식 그대로 사용</option><option value="td">기본 양식 사용 + 회사가 값을 정함</option><option value="d">회사가 직접 정함</option></select></label>
+      <label>회사가 정할 것<input id="lf-decide" maxlength="160" placeholder="최소 길이, 변경 주기, 실패 잠금 횟수"></label>
+      <label>먼저 끝나야 하는 할 일<select id="lf-pre"></select></label>
+      <label>문서 (여러 개는 쉼표로 구분)<input id="lf-docs" maxlength="160" placeholder="계정 및 접근통제 지침"></label>
+      <div class="two">
+        <label>승인<input id="lf-approval" maxlength="80" placeholder="정보보호 최고책임자"></label>
+        <label>증적<input id="lf-evidence" maxlength="120" placeholder="지침 개정 이력"></label>
+      </div>
+      <div class="err" id="lf-err"></div>
+      <div class="acts"><button class="primary" type="submit">저장</button><button type="button" id="lf-cancel">취소</button></div>
+    </form>
+
+    <form class="editor" id="item-form" hidden>
+      <div class="two">
+        <label>항목 번호<input id="if-code" maxlength="12" placeholder="2.5.1"></label>
+        <label>구분<select id="if-group"><option value="mgmt">관리체계</option><option value="control">보호대책·개인정보</option></select></label>
+      </div>
+      <label>항목 이름<input id="if-name" maxlength="60" placeholder="네트워크 접근"></label>
+      <label>분야 (관리체계 항목은 비워 둠)<input id="if-domain" maxlength="40" placeholder="접근통제"></label>
+      <div class="err" id="if-err"></div>
+      <div class="acts"><button class="primary" type="submit">저장</button><button type="button" id="if-cancel">취소</button></div>
+    </form>
+
+    <div id="cards"><p class="empty">표시할 연결이 없습니다.</p></div>
+  </section>
+</main>
+<section id="refs" hidden>
+  <h2>기준 자료와 마지막 개정 <span id="refs-date"></span></h2>
+  <div class="refs-wrap"><table><thead><tr><th>자료</th><th>현행 기준</th><th>알아 둘 점</th></tr></thead><tbody id="refs-body"></tbody></table></div>
+</section>
+<footer><b>이 지도는 참고용입니다.</b> 할 일, 구분, 문서, 증적, 선후 순서, 조언은 실무 판단을 돕기 위한 초안이며 인증기준이 정한 내용이 아닙니다. 인증 통과를 보장하지 않으며, 최종 판단은 고시 원문과 심사기관의 기준에 따릅니다. 항목 번호, 이름, 요구사항은 인증기관이 제공한 운영명세서 양식 v2.3에서 추출하였고, 문서·증적 이름은 ISMS-P 인증기준 안내서(2023. 11.)의 증거자료 예시에 맞추었습니다.</footer>
+
+<script src="static-shim.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const hasD3 = typeof d3 !== "undefined";
+const COLORS = { "빨강": "#D8452F", "주황": "#EF8A27", "노랑": "#DDB100", "연두": "#7FB02C", "초록": "#1D9E75", "청록": "#18A0B5", "하늘": "#5BB3E8", "파랑": "#2F74D0", "남색": "#3F4BB0", "보라": "#7F77DD", "자주": "#A64CA6", "분홍": "#E0638F", "갈색": "#8D6748", "회색": "#7A8594" };
+(function () {
+  const s = document.getElementById("gf-color"), dot = document.getElementById("gf-dot"); s.replaceChildren();
+  Object.keys(COLORS).forEach(n => { const o = document.createElement("option"); o.textContent = n; s.appendChild(o); });
+  const paint = () => { dot.style.background = COLORS[s.value]; }; s.addEventListener("change", paint); paint();
+})();
+const FIELDS = { all: "전체", approval: "승인", docs: "문서", domain: "분야", from: "관리체계 항목" };
+let db = null, items = [], links = [], pre = {}, groups = [], sel = null, editing = false, canWrite = true, editId = null, got = { i: false, l: false };
+let crit = {}, gdom = {}, numMode = "simple", allItems = [], allLinks = [], dbItems = [], dbLinks = [], dbPre = {}, seed = null, seedDone = false;
+const seedOn = () => !!seed && !seedDone;
+let wording = null, dbTips = [], fixJobs = [];
+const renameTok = (field, s) => { const m = wording && wording.names && wording.names[field]; if (!m || !s) return s; if (field === "task") return Object.prototype.hasOwnProperty.call(m, s) ? m[s] : s; return s.split(",").map(t => { const k = t.trim(); return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : k; }).join(", "); };
+const fixL = (id, field, cur) => renameTok(field, fixed("links", id, field, cur));
+const fixed = (kind, id, field, cur) => { const w = wording && wording[kind] && wording[kind][id] && wording[kind][id][field]; if (!Array.isArray(w)) return cur; const hit = (Array.isArray(w[0]) ? w : [w]).find(p => p[0] === cur); return hit ? hit[1] : cur; };
+let extTips = [], defects = {}, defSrc = "";
+function applyTips() { tips = dbTips.map(t => Object.assign({}, t, { title: fixed("tips", t.id, "title", t.title), text: fixed("tips", t.id, "text", t.text) })).concat(extTips); }
+function countFixes() {
+  fixJobs = [];
+  dbLinks.forEach(l => { const n = { task: fixL(l.id, "task", l.task), docs: fixL(l.id, "docs", l.docs), evidence: fixL(l.id, "evidence", l.evidence) };
+    if (n.task !== l.task || n.docs !== l.docs || n.evidence !== l.evidence) { const d = { from: l.from, to: l.to, task: n.task, docs: n.docs, approval: l.approval, evidence: n.evidence }; if (l.mode) d.mode = l.mode; if (l.decide) d.decide = l.decide; fixJobs.push(["links/" + l.id, d]); } });
+  dbTips.forEach(t => { const title = fixed("tips", t.id, "title", t.title), text = fixed("tips", t.id, "text", t.text); if (title !== t.title || text !== t.text) fixJobs.push(["tips/" + t.id, { target: t.target, title, text, src: t.src, at: t.at }]); });
+  const bar = document.getElementById("fixbar"); if (!bar) return;
+  bar.hidden = !(fixJobs.length && canWrite && db);
+  const n = document.getElementById("fix-n"); if (n) n.textContent = String(fixJobs.length);
+}
+const isG = code => /^G/.test(String(code));
+const dkey = code => String(code).replace(/^G/, "").split(".").slice(0, 2).join(".");
+function applyMode() {
+  const basic = numMode === "basic", haveI = new Set(dbItems.map(i => i.code)), haveL = new Set(dbLinks.map(l => l.id));
+  allItems = dbItems.concat(seedOn() ? seed.items.filter(x => !haveI.has(x.id)).map(x => ({ code: x.id, name: str(x.data.name), domain: str(x.data.domain), group: x.data.group === "control" ? "control" : "mgmt", seed: true })) : []);
+  allLinks = dbLinks.map(l => Object.assign({}, l, { task: fixL(l.id, "task", l.task), docs: fixL(l.id, "docs", l.docs), evidence: fixL(l.id, "evidence", l.evidence) })).concat(seedOn() ? seed.links.filter(x => !haveL.has(x.id)).map(x => ({ id: x.id, seed: true, from: str(x.data.from), to: str(x.data.to), task: fixL(x.id, "task", str(x.data.task)), mode: str(x.data.mode), decide: str(x.data.decide), docs: fixL(x.id, "docs", str(x.data.docs)), approval: str(x.data.approval), evidence: fixL(x.id, "evidence", str(x.data.evidence)) })) : []);
+  pre = {}; if (seedOn()) seed.flows.forEach(x => { pre[x.id] = str(x.data.from); }); Object.assign(pre, dbPre);
+  countFixes();
+  const sb = document.getElementById("seedbar"); if (sb) sb.hidden = !(basic && seedOn());
+  const sv = document.getElementById("seed-save"); if (sv) sv.hidden = !canWrite || !db;
+  items = allItems.filter(i => basic || !isG(i.code));
+  links = allLinks.filter(l => basic || (!isG(l.from) && !isG(l.to)));
+  applyCrit();
+  const sc = document.getElementById("scope"); if (sc) sc.textContent = (basic ? "일반 인증 " : "간편인증 ") + items.length + "개 항목";
+  const lg = document.getElementById("lg-only"); if (lg) lg.hidden = !basic;
+}
+const shown = code => numMode === "basic" && crit[code] ? crit[code].basic : code;
+function applyCrit() { items.forEach(i => { const c = crit[i.code]; if (!c) return; i.name = c.name; const d = numMode === "basic" ? gdom[dkey(c.basic || i.code)] : c.domain; if (d && (i.group !== "mgmt" || numMode === "basic")) i.domain = d; }); }
+let view = hasD3 ? "graph" : "columns";
+const FILTERS = [["mgmt", "관리체계 항목"], ["ctl", "보호대책 항목"], ["priv", "개인정보 항목"], ["task", "할 일"], ["doc", "문서"], ["ev", "증적"], ["flow", "선후 화살표"], ["orph", "연결 없는 항목"]];
+const show = {}; FILTERS.forEach(([k]) => { show[k] = true; });
+let compact = true, fanOn = false, tips = [], pinLit = null;
+const BUNDLE_MIN = 5;
+const tipCount = code => tips.filter(t => t.target === code).length;
+try { if (localStorage.getItem("linkage-alllines") === "1") compact = false; } catch (e) {}
+let sim = null, gNodes = [], gLinks = [], gLab = null, gBun = null, gPlan = null, gNode = null, gLine = null, zoomer = null, zoomK = 1, hover = null, hoverT = 0, hitIds = null;
+try { const v = localStorage.getItem("linkage-view"); if (hasD3 && (v === "columns" || v === "graph")) view = v; } catch (e) {}
+
+const byCode = (a, b) => {
+  const x = shown(a.code).replace(/^G/, "").split(".").map(Number), y = shown(b.code).replace(/^G/, "").split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
+  return 0;
+};
+const str = v => typeof v === "string" ? v : "";
+const inc = (s, t) => s.toLowerCase().includes(t);
+const item = code => items.find(i => i.code === code);
+const linkById = id => links.find(l => l.id === id);
+const label = code => { const i = item(code); return i ? shown(code) + " " + i.name : code; };
+const split = s => s.split(",").map(x => x.replace(/\(.*?\)/g, "").trim()).filter(Boolean);
+const docsOf = l => split(l.docs), evOf = l => split(l.evidence);
+const kind = n => n.type !== "item" ? n.type : n.group === "mgmt" ? "mgmt" : n.code.startsWith("3.") ? "priv" : "ctl";
+const MODES = { t: "주어진 양식을 그대로 사용 (빈칸만 채움)", td: "주어진 양식에 회사가 값을 정해 넣음", d: "양식 없이 회사가 직접 작성" };
+const MODE_BY = { "1.1.5": "td", "1.3.1": "td", "1.4.1": "t", "1.2.1": "d", "1.1.4": "d", "1.1.3": "d", "1.1.2": "d", "1.1.1": "d" };
+const modeOf = l => MODES[l.mode] ? l.mode : MODE_BY[l.from] || "td";
+const decideOf = l => l.decide || (modeOf(l) === "t" ? "양식을 그대로 쓰고, 수행 주기와 담당자만 정합니다." : "미정");
+function depth(id) { let n = 0; const s = new Set(); while (pre[id] && !s.has(id)) { s.add(id); id = pre[id]; n++; } return n; }
+function svgEl(tag, attrs) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+function setStatus(t) { $("status").textContent = t; }
+function defaultSel() { const f = items.slice().sort(byCode)[0]; return item("1.1.5") ? "1.1.5" : f ? f.code : null; }
+
+const AREA_C = { mgmt: "#5CC2A4", ctl: "#9DB4F0", priv: "#F49A9D" };
+const areaOf = i => i.group === "mgmt" ? "mgmt" : shown(i.code).replace(/^G/, "").startsWith("3.") ? "priv" : "ctl";
+function drawStats() {
+  const box = $("stats"); if (!box) return; box.replaceChildren(); if (!items.length) return;
+  [["mgmt", "관리체계"], ["ctl", "보호대책"], ["priv", "개인정보"]].forEach(([a, name]) => {
+    const list = items.filter(i => areaOf(i) === a); if (!list.length) return;
+    const key = a === "mgmt" ? "from" : "to", codes = new Set(list.map(i => i.code));
+    const tasks = links.filter(l => codes.has(l[key]) && item(l.from) && item(l.to));
+    const done = new Set(tasks.map(l => l[key])), empty = list.filter(i => !done.has(i.code));
+    const t = document.createElement("div"); t.className = "st";
+    const hd = document.createElement("div"); hd.className = "st-h"; const dot = document.createElement("i"); dot.style.background = AREA_C[a]; hd.append(dot, document.createTextNode(name));
+    const n = document.createElement("div"); n.className = "st-n"; const b = document.createElement("b"); b.textContent = String(tasks.length); const s = document.createElement("span"); s.textContent = "할 일"; n.append(b, s);
+    const bar = document.createElement("div"); bar.className = "st-bar"; const f = document.createElement("span"); f.style.width = Math.round(done.size / list.length * 100) + "%"; f.style.background = AREA_C[a]; bar.appendChild(f);
+    const sub = document.createElement("div"); sub.className = "st-s"; sub.append(document.createTextNode("항목 " + list.length + "개 중 " + done.size + "개에 할 일 연결"));
+    if (empty.length) { const em = document.createElement("em"); em.textContent = " · 빈 항목 " + empty.length + "개"; em.title = empty.map(i => label(i.code)).join("\n"); sub.appendChild(em); }
+    t.append(hd, n, bar, sub); box.appendChild(t);
+  });
+}
+function drawMobile() {
+  const box = $("mlist"); if (!box) return; box.replaceChildren();
+  [["mgmt", "관리체계"], ["ctl", "보호대책"], ["priv", "개인정보"]].forEach(([a, name]) => {
+    const list = items.filter(i => areaOf(i) === a).sort(byCode); if (!list.length) return;
+    const sec = document.createElement("section"); sec.className = "ml-a ml-" + a;
+    const h = document.createElement("h3"); h.textContent = name + " " + list.length + "개"; sec.appendChild(h);
+    let dom = null;
+    list.forEach(i => {
+      const d = (numMode === "basic" ? gdom[dkey((crit[i.code] || {}).basic || i.code)] : (crit[i.code] || {}).domain) || i.domain || "";
+      if (d !== dom) { dom = d; const p = document.createElement("p"); p.className = "ml-d"; p.textContent = d; sec.appendChild(p); }
+      const n = links.filter(l => l.from === i.code || l.to === i.code).length;
+      const b = document.createElement("button"); b.type = "button"; b.className = "ml-i" + (i.code === sel ? " on" : ""); b.dataset.code = i.code;
+      const c = document.createElement("span"); c.className = "ml-c"; c.textContent = shown(i.code).replace(/^G/, "");
+      const nm = document.createElement("span"); nm.className = "ml-n"; nm.textContent = i.name;
+      const k = document.createElement("span"); k.className = "ml-k" + (n ? "" : " zero"); k.textContent = n ? "할 일 " + n : "없음";
+      b.append(c, nm, k);
+      b.addEventListener("click", () => { sel = i.code; fanOn = true; box.querySelectorAll(".ml-i.on").forEach(x => x.classList.remove("on")); b.classList.add("on"); if (view === "graph" && gNode) restyle(); renderCards(); const side = document.querySelector('section[aria-label="선택한 항목의 연결 상세"]'); if (side) side.scrollIntoView({ behavior: "smooth", block: "start" }); });
+      sec.appendChild(b);
+    });
+    box.appendChild(sec);
+  });
+}
+function render() {
+  const g = view === "graph"; drawStats(); drawMobile();
+  $("cols").hidden = g; $("viewopts").hidden = !g; $("linekey").hidden = !g; $("bar").hidden = !g; $("filters").hidden = !g; $("groups").hidden = !g; $("group-form").hidden = !g || !canWrite || !db; $("btn-view").hidden = !hasD3;
+  $("map").classList.toggle("g", g); document.querySelector("main").classList.toggle("g", g);
+  $("btn-view").textContent = g ? "두 열로 보기" : "그래프로 보기";
+  if (g) drawGraph(); else { if (sim) sim.stop(); drawColumns(); }
+}
+$("btn-view").addEventListener("click", () => { view = view === "graph" ? "columns" : "graph"; try { localStorage.setItem("linkage-view", view); } catch (e) {} render(); });
+function drawFilters() {
+  const box = $("filters"); box.replaceChildren();
+  const cl = document.createElement("label"), cc = document.createElement("input"); cc.type = "checkbox"; cc.checked = !compact; cl.style.fontWeight = "600";
+  const setCompact = v => { compact = v; try { localStorage.setItem("linkage-alllines", v ? "0" : "1"); } catch (e) {} };
+  cc.addEventListener("change", () => { setCompact(!cc.checked); restyle(); });
+  cl.append(cc, document.createTextNode("모든 연결선 항상 표시")); box.appendChild(cl);
+  const lab = document.createElement("span"); lab.textContent = "표시"; box.appendChild(lab);
+  FILTERS.forEach(([k, name]) => {
+    const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.checked = show[k];
+    c.addEventListener("change", () => { show[k] = c.checked; render(); });
+    l.append(c, document.createTextNode(name)); box.appendChild(l);
+  });
+  [["모두 보기", null], ["항목만", ["mgmt", "ctl", "priv", "orph"]], ["할 일만", ["task", "flow"]], ["관리체계와 할 일만", ["mgmt", "task", "flow"]]].forEach(([name, only]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = name;
+    b.addEventListener("click", () => { FILTERS.forEach(([k]) => { show[k] = !only || only.includes(k); }); drawFilters(); render(); });
+    box.appendChild(b);
+  });
+}
+drawFilters();
+$("btn-export").addEventListener("click", exportSpec);
+$("num-mode").addEventListener("change", e => { numMode = e.target.value; applyMode(); if (sel && !/^(task|doc|ev):/.test(sel) && !item(sel)) sel = null; fanOn = false; if (got.i && got.l) render(); if ($("q").value) runSearch(); });
+fetch("data/basic-seed.json").then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.items) && Array.isArray(j.links)) { j.flows = Array.isArray(j.flows) ? j.flows : []; seed = j; applyMode(); if (got.i && got.l) render(); } }).catch(() => {});
+function drawRefs(j) {
+  const body = $("refs-body"); if (!body || !Array.isArray(j.refs) || !j.refs.length) return;
+  body.replaceChildren();
+  j.refs.forEach(r => {
+    const tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td"), c = document.createElement("td");
+    if (/^https:\/\//.test(str(r.url))) { const l = document.createElement("a"); l.href = r.url; l.target = "_blank"; l.rel = "noopener noreferrer"; l.textContent = str(r.name); a.appendChild(l); } else a.textContent = str(r.name);
+    b.textContent = str(r.current); c.textContent = str(r.note) || "-"; tr.append(a, b, c); body.appendChild(tr);
+  });
+  $("refs-date").textContent = j.refsChecked ? "(확인일 " + j.refsChecked + ", 국가법령정보센터 기준)" : "";
+  $("refs").hidden = false;
+}
+fetch("data/advice-ext.json").then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.tips)) { extTips = j.tips.map((t, i) => ({ id: str(t.id), target: str(t.target) || "all", title: str(t.title), text: str(t.text), src: "ext", ref: str(t.ref), ext: true, at: 1e15 + i })); defects = j.defects || {}; defSrc = str(j.source); applyTips(); if (got.i && got.l) render(); } }).catch(() => {});
+fetch("data/wording.json").then(r => r.ok ? r.json() : null).then(j => { if (j && j.tips && j.links) { wording = j; applyTips(); applyMode(); if (got.i && got.l) render(); } }).catch(() => {});
+async function saveFixes() {
+  const btn = $("fix-save"); if (!db || !fixJobs.length || btn.disabled) return;
+  const jobs = fixJobs.slice(); btn.disabled = true;
+  try { for (let i = 0; i < jobs.length; i++) { await db.doc(jobs[i][0]).set(jobs[i][1]); btn.textContent = "저장 중 " + (i + 1) + " / " + jobs.length; await new Promise(r => setTimeout(r, 40)); } setStatus("다듬은 문구를 지도에 저장했습니다."); }
+  catch (e) { setStatus("문구를 저장하지 못했습니다. 잠시 후 다시 시도하세요."); }
+  btn.disabled = false; btn.textContent = "내 지도에 저장";
+}
+$("fix-save").addEventListener("click", saveFixes);
+async function importSeed() {
+  const btn = $("seed-save"); if (!db || !seed || btn.disabled) return;
+  const haveI = new Set(dbItems.map(i => i.code)), haveL = new Set(dbLinks.map(l => l.id));
+  const jobs = seed.items.filter(x => !haveI.has(x.id)).map(x => ["items/" + x.id, x.data]).concat(seed.links.filter(x => !haveL.has(x.id)).map(x => ["links/" + x.id, x.data]), seed.flows.filter(x => !dbPre[x.id]).map(x => ["flows/" + x.id, x.data]));
+  btn.disabled = true;
+  try {
+    for (let i = 0; i < jobs.length; i++) { await db.doc(jobs[i][0]).set(jobs[i][1]); if (i % 5 === 0) btn.textContent = "저장 중 " + (i + 1) + " / " + jobs.length; await new Promise(r => setTimeout(r, 40)); }
+    await db.doc("meta/basicSeed").set({ done: true, at: Date.now() });
+    setStatus("일반 인증 초안을 지도에 저장했습니다.");
+  } catch (e) { setStatus("초안을 저장하지 못했습니다. 잠시 후 다시 시도하세요."); btn.disabled = false; btn.textContent = "초안을 내 지도에 저장"; }
+}
+$("seed-save").addEventListener("click", importSeed);
+fetch("data/criteria.json").then(r => r.ok ? r.json() : null).then(j => { if (j && j.items) { crit = Object.assign({}, j.items, j.basicOnly || {}); gdom = j.basicDomains || {}; drawRefs(j); applyMode(); if (got.i && got.l) render(); } }).catch(() => {});
+$("z-fit").addEventListener("click", () => { if (zoomer) d3.select("#map").call(zoomer.transform, d3.zoomIdentity); });
+
+function matchGroup(g, d) {
+  const t = g.text.toLowerCase(); if (!t) return false;
+  const l = d.type === "task" ? linkById(d.id.slice(5)) : null;
+  if (g.field === "approval") return !!l && inc(l.approval, t);
+  if (g.field === "docs") return (d.type === "doc" && inc(d.name, t)) || (!!l && inc(l.docs, t));
+  if (g.field === "domain") return d.type === "item" && inc(d.domain || "", t);
+  if (g.field === "from") return !!l && inc(label(l.from), t);
+  return inc(d.type === "item" ? d.code + " " + d.name + " " + (d.domain || "") : d.name + (l ? " " + l.approval : ""), t);
+}
+function paintGroups() {
+  if (gNode) gNode.select("circle:not(.dot),rect:not(.hollow)").style("fill", d => { const g = groups.find(x => matchGroup(x, d)); return g ? COLORS[g.color] || null : null; });
+  const box = $("groups"); box.replaceChildren();
+  const lab = document.createElement("span"); lab.textContent = groups.length ? "색 그룹" : "색 그룹 없음. 조건을 추가하면 맞는 점에 색이 입혀집니다."; box.appendChild(lab);
+  groups.forEach(g => {
+    const chip = document.createElement("span"); chip.className = "chip";
+    const dot = document.createElement("i"); dot.style.background = COLORS[g.color] || "var(--muted)";
+    const tx = document.createElement("span"); tx.textContent = g.color + " · " + (FIELDS[g.field] || "전체") + ": " + g.text + " · " + gNodes.filter(d => matchGroup(g, d)).length + "개";
+    chip.append(dot, tx);
+    if (canWrite && db) {
+      const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", g.text + " 색 그룹 삭제");
+      x.addEventListener("click", async () => {
+        if (!x.dataset.sure) { x.dataset.sure = "1"; x.textContent = "삭제 확인"; x.style.color = "var(--danger)"; setTimeout(() => { delete x.dataset.sure; x.textContent = "×"; x.style.color = ""; }, 4000); return; }
+        try { await db.doc("groups/" + g.id).delete(); } catch (e) { setStatus("색 그룹을 삭제하지 못했습니다."); }
+      });
+      chip.appendChild(x);
+    }
+    box.appendChild(chip);
+  });
+}
+$("group-form").addEventListener("submit", async e => {
+  e.preventDefault(); const text = $("gf-text").value.trim();
+  if (!text) { $("gf-text").focus(); setStatus("색 그룹에 넣을 단어를 입력하세요."); return; }
+  if (!db) return;
+  try { await db.collection("groups").add({ field: $("gf-field").value, text, color: $("gf-color").value, at: Date.now() }); $("gf-text").value = ""; }
+  catch (x) { setStatus("색 그룹을 저장하지 못했습니다."); }
+});
+
+function restyle() {
+  if (!gNode) return;
+  const focus = hover || (fanOn ? sel : null), nb = new Set(focus ? [focus] : []);
+  gLinks.forEach(e => { if (e.source.id === focus) nb.add(e.target.id); if (e.target.id === focus) nb.add(e.source.id); });
+  const core = new Set(Array.from(nb).filter(x => x === focus || x.startsWith("task:")));
+  const chain = new Set();
+  if (focus && focus.startsWith("task:")) {
+    let id = focus.slice(5); const seen = new Set([id]);
+    while (pre[id] && !seen.has(pre[id])) { id = pre[id]; seen.add(id); }
+    const walk = x => Object.keys(pre).forEach(k => { if (pre[k] === x && !seen.has(k)) { seen.add(k); walk(k); } });
+    Array.from(seen).forEach(walk);
+    seen.forEach(x => chain.add("task:" + x));
+    chain.forEach(x => nb.add(x));
+  }
+  gLine.classed("show", e => e.flow && chain.has(e.source.id) && chain.has(e.target.id));
+  const q = hover ? null : hitIds;
+  const reach = new Set(nb), onItem = !!focus && !/^(task|doc|ev):/.test(focus);
+  const hub = onItem && (item(focus) || {}).group === "mgmt", far2 = id => hub && /^(doc|ev):/.test(id);
+  gLinks.forEach(e => { if (e.flow) return; if (core.has(e.source.id) && !far2(e.target.id)) reach.add(e.target.id); if (core.has(e.target.id) && !far2(e.source.id)) reach.add(e.source.id); });
+  const bun = { doc: new Set(), ev: new Set() };
+  if (focus && !/^(doc|ev):/.test(focus)) {
+    gLinks.forEach(e => { if (e.flow || !core.has(e.source.id)) return; const t = e.target.id; if (t.startsWith("doc:")) bun.doc.add(t); else if (t.startsWith("ev:")) bun.ev.add(t); });
+    ["doc", "ev"].forEach(k => { if (bun[k].size < BUNDLE_MIN) { bun[k].forEach(x => reach.add(x)); bun[k].clear(); } else bun[k].forEach(x => reach.delete(x)); });
+  }
+  const inBun = id => bun.doc.has(id) || bun.ev.has(id), fNode = focus ? gNodes.find(n => n.id === focus) : null;
+  gBun.selectAll("*").remove();
+  if (fNode && gPlan) [["doc", "문서", "k-d"], ["ev", "증적", "k-e"]].forEach(([k, name, cls]) => {
+    const sh = gPlan.shelves.find(x => x.id === k); if (!bun[k].size || !sh) return;
+    const tx = Math.max(sh.x + 40, Math.min(sh.x + sh.w - 40, fNode.x + (k === "doc" ? -14 : 14))), ty = sh.y, dy = ty - fNode.y;
+    gBun.append("rect").attr("class", "bbox " + cls).attr("x", sh.x).attr("y", sh.y).attr("width", sh.w).attr("height", sh.h).attr("rx", 14);
+    gBun.append("path").attr("class", "bline " + cls).attr("d", "M" + fNode.x + " " + fNode.y + "C" + fNode.x + " " + (fNode.y + dy / 2) + "," + tx + " " + (fNode.y + dy / 2) + "," + tx + " " + ty);
+    gBun.append("text").attr("class", "btext " + cls).attr("x", sh.x + sh.w - 18).attr("y", sh.y - 7).attr("text-anchor", "end").text("선택한 항목과 연결된 " + name + " " + bun[k].size + "개 (묶음)");
+  });
+  const hot0 = e => !!focus && (core.has(e.source.id) || core.has(e.target.id)) && reach.has(e.source.id) && reach.has(e.target.id);
+  const packed = new Set(), byTag = {};
+  gLinks.forEach(e => { if (!e.flow && e.far && hot0(e)) (byTag[e.tag] || (byTag[e.tag] = [])).push(e); });
+  if (fNode && gPlan) Object.keys(byTag).forEach(tag => {
+    const es = byTag[tag]; if (es.length < BUNDLE_MIN) return;
+    packed.add(tag);
+    const farOf = e => e.source.id === focus ? e.target : e.target.id === focus ? e.source : core.has(e.source.id) && !core.has(e.target.id) ? e.target : core.has(e.target.id) && !core.has(e.source.id) ? e.source : e.target;
+    const zoneOf = {}; gPlan.zones.forEach(z => { zoneOf[z.id] = z; });
+    const groups = new Map(), add = (key, box, n) => { const g = groups.get(key) || { box, ids: new Set(), type: n.type }; g.ids.add(n.id); groups.set(key, g); };
+    es.forEach(e => { const n = farOf(e), z = zoneOf[n.zid], sh = z ? null : gPlan.shelves.find(x => x.id === n.type); if (z) add(z.id, z, n); else if (sh) add("shelf:" + sh.id, sh, n); });
+    let list = Array.from(groups.entries()).map(([key, g]) => Object.assign({ key }, g));
+    const zl = list.filter(g => !g.key.startsWith("shelf:"));
+    if (zl.length >= BUNDLE_MIN) {
+      const byArea = new Map();
+      zl.forEach(g => { const ar = gPlan.areas.find(a => a.id === g.box.area); if (!ar) return; const t = byArea.get(ar.id) || { key: "area:" + ar.id, box: ar, ids: new Set(), type: g.type, area: true }; g.ids.forEach(x => t.ids.add(x)); byArea.set(ar.id, t);
+        gBun.append("rect").attr("class", "bbox thin k-" + tag).attr("x", g.box.x).attr("y", g.box.y).attr("width", g.box.w).attr("height", g.box.h).attr("rx", 10); });
+      list = list.filter(g => g.key.startsWith("shelf:")).concat(Array.from(byArea.values()));
+    }
+    const nameOf = { task: "할 일", item: "항목", doc: "문서", ev: "증적" };
+    list.forEach(g => {
+      const b = g.box, px = Math.max(b.x, Math.min(b.x + b.w, fNode.x)), py = Math.max(b.y + (g.area ? 34 : 0), Math.min(b.y + b.h, fNode.y)), inside = px === fNode.x && py === fNode.y;
+      gBun.append("rect").attr("class", "bbox k-" + tag).attr("x", b.x).attr("y", b.y).attr("width", b.w).attr("height", b.h).attr("rx", g.area ? 16 : b.rx || 10);
+      if (!inside) { const dx = px - fNode.x, dy = py - fNode.y;
+        gBun.append("path").attr("class", "bline k-" + tag).attr("d", Math.abs(dx) > Math.abs(dy) * 0.6 ? "M" + fNode.x + " " + fNode.y + "C" + (fNode.x + dx / 2) + " " + fNode.y + "," + (fNode.x + dx / 2) + " " + py + "," + px + " " + py : "M" + fNode.x + " " + fNode.y + "C" + fNode.x + " " + (fNode.y + dy / 2) + "," + px + " " + (fNode.y + dy / 2) + "," + px + " " + py); }
+      gBun.append("text").attr("class", "btext k-" + tag).attr("x", b.x + b.w - (g.area ? 16 : 6)).attr("y", g.area ? b.y + 32 : b.y - 4).attr("text-anchor", "end").text((g.area ? "연결된 " : "") + (nameOf[g.type] || "") + " " + g.ids.size + "개");
+    });
+  });
+  const hot = e => hot0(e) && !(e.far && packed.has(e.tag));
+  const isLab0 = d => (q && q.has(d.id)) || d.id === focus || (onItem ? d.type === "item" && reach.has(d.id) : !!focus && nb.has(d.id) && d.type !== "task") || zoomK >= 2.4;
+  const small = !!focus && !q && reach.size <= 18;
+  const isLab = d => isLab0(d) || (small && reach.has(d.id) && d.id !== focus && d.type !== "task") || (d.type === "doc" && bun.doc.has(d.id) && bun.doc.size <= 6);
+  gNodes.filter(d => (d.type === "doc" || d.type === "ev") && isLab(d)).sort((x, y) => x.y - y.y || x.x - y.x).forEach((d, i) => { d.lrow = i % 2; });
+  gLab.filter(d => d.type === "doc" || d.type === "ev").select("text.tf").attr("y", d => d.r + 19 + (d.lrow || 0) * 18);
+  const crowded = zoomK < 2.4 && gNodes.filter(d => d.type === "item" && isLab(d)).length > 10;
+  const lit = d => reach.has(d.id) || inBun(d.id);
+  if (!hover) pinLit = fanOn && focus ? new Set(Array.from(reach).concat(Array.from(bun.doc), Array.from(bun.ev))) : null;
+  gNode.classed("sel", d => d.id === sel).classed("dim", d => q ? !q.has(d.id) && d.id !== sel : !!focus && !lit(d))
+    .classed("lab", isLab).classed("end", d => !!focus && !q && lit(d) && d.id !== focus);
+  gLab.classed("lab", isLab).classed("brief", d => crowded && d.type === "item" && d.id !== focus && !(d.lw > 0)).classed("dim", d => !!focus && !q && !lit(d));
+  gLine.classed("on", e => !e.flow && hot(e))
+    .classed("dim", e => q ? !(q.has(e.source.id) || q.has(e.target.id)) : !!focus && !hot(e))
+    .classed("off", e => compact && e.far && !hot(e));
+}
+
+function goTo(id) {
+  sel = id; fanOn = true;
+  if (view !== "graph") { if (item(id)) render(); else renderCards(); return; }
+  if (!gNodes.some(n => n.id === id)) { FILTERS.forEach(([k]) => { show[k] = true; }); drawFilters(); drawGraph(); }
+  restyle(); renderCards();
+  const n = gNodes.find(x => x.id === id);
+  if (n && zoomer && n.x != null) d3.select("#map").call(zoomer.translateTo, n.x, n.y);
+}
+function runSearch() {
+  const q = $("q").value.trim().toLowerCase(), box = $("hits"); box.replaceChildren();
+  if (!q) { hitIds = null; restyle(); return; }
+  const out = [], seen = new Set();
+  const push = (id, kindName, text, hay, force) => { if (seen.has(id) || !(force || inc(hay, q))) return; seen.add(id); out.push({ id, kindName, text }); };
+  const qn = q.replace(/\s/g, ""), labs = [], isLab = name => qn.length >= 2 && name.includes(qn) && (labs.push(name), true);
+  [["관리체계", i => i.group === "mgmt"], ["보호대책", i => i.group !== "mgmt" && !i.code.startsWith("3.")], ["개인정보", i => i.code.startsWith("3.")]].forEach(([name, f]) => {
+    if (isLab(name)) items.slice().sort(byCode).filter(f).forEach(i => push(i.code, "항목", label(i.code), "", true));
+  });
+  if (isLab("양식그대로")) links.forEach(l => { if (modeOf(l) === "t") push("task:" + l.id, "할 일", l.task, "", true); });
+  if (isLab("회사가정함") || isLab("회사가직접")) links.forEach(l => { if (modeOf(l) !== "t") push("task:" + l.id, "할 일", l.task, "", true); });
+  if (isLab("조언") || isLab("노하우")) items.slice().sort(byCode).forEach(i => { if (tipCount(i.code)) push(i.code, "항목", label(i.code), "", true); });
+  if (isLab("할일")) links.forEach(l => push("task:" + l.id, "할 일", l.task, "", true));
+  if (isLab("문서")) links.forEach(l => docsOf(l).forEach(d => push("doc:" + d, "문서", d, "", true)));
+  if (isLab("증적")) links.forEach(l => evOf(l).forEach(d => push("ev:" + d, "증적", d, "", true)));
+  items.slice().sort(byCode).forEach(i => push(i.code, "항목", label(i.code), i.code + " " + i.name + " " + i.domain + (crit[i.code] ? " 일반 " + crit[i.code].basic : "")));
+  links.forEach(l => { push("task:" + l.id, "할 일", l.task, l.task + " " + l.approval); docsOf(l).forEach(d => push("doc:" + d, "문서", d, d)); evOf(l).forEach(d => push("ev:" + d, "증적", d, d)); });
+  hitIds = new Set(out.map(o => o.id));
+  const sum = document.createElement("span"); sum.style.flexBasis = "100%";
+  sum.textContent = out.length ? (labs.length ? "분류 「" + labs.map(n => n === "할일" ? "할 일" : n).join(", ") + "」 전체 포함 · " : "") + "검색 결과 " + out.length + "개" + (out.length > 30 ? " (30개까지 표시)" : "") : "검색 결과가 없습니다.";
+  box.appendChild(sum);
+  out.slice(0, 30).forEach(o => {
+    const b = document.createElement("button"); b.type = "button";
+    const k = document.createElement("b"); k.textContent = o.kindName; b.append(k, document.createTextNode(o.text));
+    b.addEventListener("click", () => goTo(o.id)); box.appendChild(b);
+  });
+  restyle();
+}
+$("q").addEventListener("input", runSearch);
+
+/*SHELF*/
+let SAREAS = { mgmt: { name: "관리체계" }, ctl: { name: "보호대책" }, priv: { name: "개인정보" } };
+function setAreas(W) {}
+function wrapName(nm, w, fs) {
+  if (nm.length * fs <= w) return [nm];
+  let b = -1; for (let i = 0; i < nm.length; i++) if (nm[i] === " " && (b < 0 || Math.abs(i - nm.length / 2) < Math.abs(b - nm.length / 2))) b = i;
+  return b > 0 ? [nm.slice(0, b), nm.slice(b + 1)] : [nm];
+}
+// areas are stacked full width (관리체계, 보호대책, 개인정보); each 분야 is a box; each item is a labelled row with its 할 일 squares beneath
+function shelfPlan(nodes, domName, toOf, W) {
+  const PAD = 12, GAP = 12, TS = 24, IR = 30, TR = 24, HEAD = 52, doms = {}, zones = [], areas = [], tasksOf = {}, byId = {};
+  const num = (p, q) => String(p).localeCompare(String(q), undefined, { numeric: true });
+  nodes.forEach(n => { byId[n.id] = n; });
+  nodes.forEach(n => { if (n.type === "task" && byId[toOf(n)]) (tasksOf[toOf(n)] || (tasksOf[toOf(n)] = [])).push(n); });
+  nodes.forEach(n => {
+    if (n.type !== "item") return;
+    const vc = String(n.vc || n.code), a = n.group === "mgmt" ? "mgmt" : vc.startsWith("3.") ? "priv" : "ctl", key = vc.split(".").slice(0, 2).join(".");
+    const m = doms[a] || (doms[a] = new Map()), d = m.get(key) || { id: a + ":" + key, key, area: a, name: "", items: [] };
+    d.items.push(n); if (!d.name) d.name = domName(n) || key; m.set(key, d);
+  });
+  let top = 16;
+  Object.keys(SAREAS).forEach(a => {
+    const m = doms[a]; if (!m) return;
+    const x0 = 20, x1 = W - 20, list = Array.from(m.values()).sort((p, q) => num(p.key, q.key));
+    const cols = Math.max(1, Math.min(list.length, Math.floor((x1 - x0 - PAD) / 290), 5)), zw = (x1 - x0 - PAD * (cols + 1)) / cols, cap = Math.max(1, Math.floor((zw - 44) / TS));
+    let total = 0, sum = 0;
+    list.forEach(d => {
+      d.lines = wrapName(d.name, zw - 24, 14); d.lab = d.lines.length > 1 ? 50 : 34; d.items.sort((p, q) => num(p.vc || p.code, q.vc || q.code));
+      d.rows = d.items.map(n => { const k = (tasksOf[n.id] || []).length; return IR + (k ? Math.ceil(k / cap) * TR + 4 : 0); });
+      d.h = d.lab + d.rows.reduce((s, r) => s + r, 0) + 8; d.w = zw; sum += d.h + GAP; total += d.items.length;
+    });
+    const base = top + HEAD, colY = new Array(cols).fill(base), target = sum / cols;
+    let c = 0;
+    list.forEach(d => {
+      if (c < cols - 1 && colY[c] > base && colY[c] - base + d.h / 2 > target * 1.02) c++;
+      d.x = x0 + PAD + c * (zw + PAD); d.y = colY[c]; let ry = d.y + d.lab;
+      d.items.forEach((n, k) => {
+        n.zid = d.id; n.lw = zw - 44; n.hx = d.x + 18; n.hy = ry + IR / 2;
+        (tasksOf[n.id] || []).sort((p, q) => num(p.id, q.id)).forEach((t, j) => { t.hx = d.x + 40 + (j % cap) * TS; t.hy = ry + IR + TR / 2 - 2 + Math.floor(j / cap) * TR; t.zid = d.id; });
+        ry += d.rows[k];
+      });
+      colY[c] += d.h + GAP; zones.push(d);
+    });
+    const bottom = Math.max.apply(null, colY) - GAP + PAD;
+    areas.push({ id: a, x: x0, y: top, w: x1 - x0, h: bottom - top, title: SAREAS[a].name + " " + total + "개" });
+    top = bottom + 16;
+  });
+  let y = top; const shelves = [];
+  [["doc", "문서"], ["ev", "증적"]].forEach(([t, name]) => {
+    const list = nodes.filter(n => n.type === t).sort((p, q) => (q.deg || 0) - (p.deg || 0) || num(p.id, q.id)); if (!list.length) return;
+    const SW = W - 40, per = Math.max(1, Math.floor((SW - 150) / 28)), rows = Math.ceil(list.length / per), h = rows * 30 + 16;
+    list.forEach((n, i) => { n.hx = 20 + 150 + (i % per) * 28 + 10; n.hy = y + 8 + Math.floor(i / per) * 30 + 15; });
+    shelves.push({ id: t, x: 20, y, w: SW, h, title: name + " " + list.length + "개" }); y += h + 12;
+  });
+  return { zones, areas, shelves, H: y + 8 };
+}
+/*SHELF-END*/
+function zoneForces(d3, nodes, edges, W, H) {
+  const isItem = n => n.type === "item", cnt = {};
+  edges.forEach(e => { [e.source, e.target].forEach(x => { const id = typeof x === "object" ? x.id : x; cnt[id] = (cnt[id] || 0) + 1; }); });
+  const weak = e => e.flow || (isItem(e.source) && (isItem(e.target) || e.source.group === "mgmt"));
+  const near = e => isItem(e.source) || isItem(e.target);
+  nodes.forEach(n => { if (n.hx != null) { n.fx = n.hx; n.fy = n.hy; } });
+  return d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(edges).id(d => d.id).distance(e => weak(e) ? 260 : near(e) ? 40 : 30)
+      .strength(e => weak(e) ? 0.01 : near(e) ? (e.source.tx != null || e.target.tx != null ? 0.1 : 0.9) : 0.5 / Math.max(1, Math.min(cnt[e.source.id], cnt[e.target.id]) === 1 ? 1 : Math.max(cnt[e.source.id], cnt[e.target.id]) / 2)))
+    .force("charge", d3.forceManyBody().strength(d => isItem(d) ? -70 : -45).distanceMax(200))
+    .force("x", d3.forceX(d => d.tx != null ? d.tx : W / 2).strength(d => d.tx != null ? 0.3 : 0.004))
+    .force("y", d3.forceY(d => d.ty != null ? d.ty : H / 2).strength(d => d.ty != null ? 0.3 : 0.004))
+    .force("collide", d3.forceCollide(d => d.r + 5));
+}
+function graphW() { const w = Math.round(($("map").getBoundingClientRect().width) || 1400); return Math.max(960, Math.min(1600, w)); }
+let lastW = 0;
+function drawGraph() {
+  let H = 860; const W = graphW(), old = new Map(gNodes.map(n => [n.id, n])), deg = {}, seen = new Set();
+  const nodes = [], edges = [], named = new Map(), used = new Set();
+  const kindOf = id => id.startsWith("task:") ? "task" : id.startsWith("doc:") ? "doc" : id.startsWith("ev:") ? "ev" : kind({ type: "item", group: (item(id) || {}).group, code: id });
+  const add = (a, b, flow) => { if (!show[kindOf(a)] || !show[kindOf(b)]) return; const k = a + "|" + b; if (seen.has(k)) return; seen.add(k); edges.push({ source: a, target: b, flow: !!flow, tag: kindOf(a) === "mgmt" ? "m" : b.startsWith("doc:") ? "d" : b.startsWith("ev:") ? "e" : "i", far: !flow && !(kindOf(a) === "task" && !/^(task|doc|ev):/.test(b)) }); deg[a] = (deg[a] || 0) + 1; deg[b] = (deg[b] || 0) + 1; };
+  const ok = l => !!l && !!item(l.from) && !!item(l.to);
+  links.forEach(l => {
+    if (!ok(l)) return;
+    used.add(l.from); used.add(l.to);
+    const t = "task:" + l.id, ds = docsOf(l).map(d => "doc:" + d), es = evOf(l).map(d => "ev:" + d);
+    named.set(t, l.task); ds.concat(es).forEach(x => named.set(x, x.slice(x.indexOf(":") + 1)));
+    if (show.task) { add(l.from, t); add(t, l.to); ds.concat(es).forEach(x => add(t, x)); }
+    else { add(l.from, l.to); ds.forEach(x => { add(l.from, x); add(l.to, x); }); es.forEach(x => add(l.to, x)); }
+  });
+  if (show.task && show.flow) Object.keys(pre).forEach(to => { if (ok(linkById(to)) && ok(linkById(pre[to]))) add("task:" + pre[to], "task:" + to, true); });
+  items.forEach(i => { if (show[kindOf(i.code)] && (show.orph || used.has(i.code))) nodes.push({ id: i.code, type: "item", code: i.code, vc: shown(i.code).replace(/^G/, ""), only: isG(i.code), name: i.name, group: i.group, domain: i.domain }); });
+  named.forEach((name, id) => { const t = kindOf(id); if (show[t]) nodes.push({ id, type: t, name, mode: t === "task" ? modeOf(linkById(id.slice(5))) : "" }); });
+  nodes.forEach(n => { n.deg = deg[n.id] || 0; });
+  setAreas(W); lastW = W;
+  const plan = shelfPlan(nodes, n => (numMode === "basic" && gdom[dkey(n.vc)]) || (crit[n.code] && crit[n.code].domain) || n.domain, n => { const l = linkById(n.id.slice(5)); return l ? l.to : null; }, W);
+  H = plan.H || H;
+  nodes.forEach(n => {
+    n.r = n.type === "item" ? (n.group === "mgmt" ? 10 : 9) : n.type === "task" ? 8.5 : 5 + Math.min(4, Math.sqrt(n.deg));
+    if (n.hx != null) { n.x = n.hx; n.y = n.hy; return; }
+    const o = old.get(n.id); if (o && o.x != null) { n.x = o.x; n.y = o.y; return; }
+    let h = 0; for (let i = 0; i < n.id.length; i++) h = (h * 31 + n.id.charCodeAt(i)) % 9973;
+    n.x = W / 2 + (h % 301) - 150; n.y = H / 2 + (h % 211) - 105;
+  });
+  gNodes = nodes; gLinks = edges;
+  if (!sel || !nodes.some(n => n.id === sel)) sel = nodes.some(n => n.id === "1.1.5") ? "1.1.5" : defaultSel();
+
+  const svg = d3.select("#map"); svg.selectAll("*").remove(); svg.attr("viewBox", "0 0 " + W + " " + H);
+  svg.append("defs").append("marker").attr("id", "arr").attr("viewBox", "0 0 10 10").attr("refX", 9).attr("refY", 5).attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto")
+    .append("path").attr("d", "M0 0L10 5L0 10Z").attr("class", "arrh");
+  const root = svg.append("g");
+  zoomer = d3.zoom().scaleExtent([0.3, 6]).on("zoom", e => { root.attr("transform", e.transform); const k = e.transform.k; if (k !== zoomK) { zoomK = k; restyle(); } });
+  svg.call(zoomer).on("dblclick.zoom", null);
+  root.attr("transform", d3.zoomTransform(svg.node()));
+  const zl = plan.zones, gz = root.append("g").attr("class", "zones");
+  gz.selectAll("rect.area").data(plan.areas.concat(plan.shelves)).join("rect").attr("class", "area").attr("x", t => t.x).attr("y", t => t.y).attr("width", t => t.w).attr("height", t => t.h).attr("rx", 14);
+  gz.selectAll("rect.zone").data(zl).join("rect").attr("class", "zone").attr("x", z => z.x).attr("y", z => z.y).attr("width", z => z.w).attr("height", z => z.h).attr("rx", 10);
+  gz.selectAll("text.zone-a").data(plan.areas).join("text").attr("class", t => "zone-a z-" + t.id).attr("x", t => t.x + 18).attr("y", t => t.y + 34).text(t => t.title);
+  gz.selectAll("text.zone-s").data(plan.shelves).join("text").attr("class", "zone-s").attr("x", t => t.x + 18).attr("y", t => t.y + t.h / 2 + 7).text(t => t.title);
+  gz.selectAll("text.zone-t").data(zl).join("text").attr("class", "zone-t").each(function (z) {
+    z.lines.forEach((t, i) => d3.select(this).append("tspan").attr("x", z.x + 14).attr("y", z.y + 22 + i * 17).text(t));
+  });
+  gLine = root.append("g").selectAll("path").data(edges).join("path").attr("class", e => (e.flow ? "edge flow" : e.far ? "edge far" : "edge") + " k-" + e.tag).attr("marker-end", e => e.flow ? "url(#arr)" : null);
+  gBun = root.append("g").attr("class", "bundles"); gPlan = plan;
+  gNode = root.append("g").selectAll("g").data(nodes).join("g").attr("class", d => (d.only ? "gonly " : "") + "node gn k-" + kind(d)).attr("tabindex", 0).attr("role", "button")
+    .attr("aria-label", d => d.type === "item" ? label(d.code) : ({ doc: "문서 ", ev: "증적 ", task: "할 일 " })[d.type] + d.name);
+  gNode.each(function (d) {
+    const g = d3.select(this);
+    if (d.type === "item") g.append("circle").attr("r", d.r);
+    else g.append("rect").attr("x", -d.r * 0.8).attr("y", -d.r * 0.8).attr("width", d.r * 1.6).attr("height", d.r * 1.6).attr("rx", 2).attr("transform", d.type === "task" ? null : "rotate(45)").attr("class", d.mode === "d" ? "hollow" : null);
+    if (d.mode === "td") g.append("circle").attr("r", Math.max(2, d.r * 0.3)).attr("class", "dot");
+    if (d.type === "item" && tipCount(d.id)) g.append("path").attr("class", "tipdot").attr("d", "M" + (d.r * 0.8 - 4.5) + " " + (-d.r * 0.8) + "a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0");
+    g.append("title").text((d.type === "item" ? "" : ({ doc: "문서: ", ev: "증적: ", task: "할 일(" + (MODES[d.mode] || "") + "): " })[d.type]) + (d.type === "item" ? label(d.code) + (tipCount(d.id) ? " · 베테랑의 조언 " + tipCount(d.id) + "건" : "") : d.name));
+  });
+  gLab = root.append("g").attr("class", "labels").selectAll("g").data(nodes).join("g").attr("class", d => d.type === "item" ? "gl always" : "gl");
+  gLab.each(function (d) {
+    const g = d3.select(this), up = d.type === "item", side = false, n = Math.max(8, Math.floor((d.lw || 200) / 13.5));
+    g.append("text").attr("class", "tf").attr("x", side ? -d.r - 8 : up ? d.r + 8 : 0).attr("y", up ? 5 : d.r + 17).attr("text-anchor", side ? "end" : up ? "start" : "middle").text(up ? clip(label(d.code), side ? Math.max(10, n + 2) : n) : d.name);
+  });
+  const pick = d => { sel = d.id; fanOn = true; hover = null; clearTimeout(hoverT); restyle(); renderCards(); };
+  svg.on("click.clear", e => { if (e.target === svg.node() && fanOn) { fanOn = false; restyle(); } });
+  gNode.on("click", (e, d) => { if (!e.defaultPrevented) pick(d); })
+    .on("keydown", (e, d) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(d); } })
+    .on("mouseenter", (e, d) => { if (fanOn && pinLit && !pinLit.has(d.id)) return; clearTimeout(hoverT); hover = d.id; restyle(); })
+    .on("mouseleave", () => { clearTimeout(hoverT); hoverT = setTimeout(() => { hover = null; restyle(); }, 160); });
+  const tick = () => {
+    gLine.attr("d", e => {
+      const a = e.source, b = e.target, dx = b.x - a.x, dy = b.y - a.y;
+      if (e.flow) { const L = Math.hypot(dx, dy) || 1, k = (b.r + 4) / L; return "M" + a.x + " " + a.y + "L" + (b.x - dx * k) + " " + (b.y - dy * k); }
+      if (!e.far) return "M" + a.x + " " + a.y + "L" + b.x + " " + b.y;
+      return Math.abs(dx) > Math.abs(dy) * 0.6 ? "M" + a.x + " " + a.y + "C" + (a.x + dx / 2) + " " + a.y + "," + (a.x + dx / 2) + " " + b.y + "," + b.x + " " + b.y
+        : "M" + a.x + " " + a.y + "C" + a.x + " " + (a.y + dy / 2) + "," + b.x + " " + (a.y + dy / 2) + "," + b.x + " " + b.y;
+    });
+    gNode.attr("transform", d => "translate(" + d.x + "," + d.y + ")");
+    gLab.attr("transform", d => "translate(" + d.x + "," + d.y + ")");
+  };
+  if (sim) sim.stop();
+  sim = zoneForces(d3, nodes, edges, W, H).alpha(old.size ? 0.3 : 1).on("tick", tick);
+  if (nodes.every(n => n.hx != null)) { sim.stop(); tick(); }
+  else if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { sim.stop(); for (let i = 0; i < 300; i++) sim.tick(); tick(); }
+  restyle(); paintGroups(); renderCards();
+}
+
+let colLeftTop = 8;
+const clip = (t, n) => t.length > n ? t.slice(0, n - 1) + "…" : t;
+function focusCard(id) {
+  const el = document.querySelector('[data-task="' + CSS.escape(id) + '"]'); if (!el) return;
+  el.scrollIntoView({ block: "nearest", behavior: "smooth" }); el.classList.add("hot"); setTimeout(() => el.classList.remove("hot"), 1800);
+}
+function drawColumns() {
+  const left = items.filter(i => i.group === "mgmt").sort(byCode);
+  const right = items.filter(i => i.group === "control").sort(byCode);
+  if (!sel || !item(sel)) sel = defaultSel();
+  const svg = $("map"); svg.replaceChildren();
+  if (!sel) { svg.setAttribute("viewBox", "0 0 1000 60"); renderCards(); return; }
+  const RH = 44, rows = Math.max(left.length, right.length, 1), isMgmt = item(sel).group === "mgmt", pos = {};
+  right.forEach((n, i) => pos[n.code] = { x: 720, w: 280, y: 8 + RH * i });
+  if (!isMgmt && pos[sel]) colLeftTop = Math.max(8, Math.min(pos[sel].y - left.length * RH / 2, 8 + (rows - left.length) * RH));
+  left.forEach((n, i) => pos[n.code] = { x: 0, w: 240, y: colLeftTop + RH * i });
+  const mine = links.filter(l => (l.from === sel || l.to === sel) && pos[l.from] && pos[l.to])
+    .sort((x, y) => isMgmt ? pos[x.to].y - pos[y.to].y || depth(x.id) - depth(y.id) : depth(x.id) - depth(y.id) || pos[x.from].y - pos[y.from].y);
+  let ys = [];
+  if (isMgmt) { let last = -1e9; mine.forEach(l => { const y = Math.max(pos[l.to].y, last + 40); ys.push(y); last = y; }); }
+  else { const c = pos[sel].y, n = mine.length; ys = mine.map((l, i) => c + (i - (n - 1) / 2) * 40); const up = Math.max(0, 8 - Math.min.apply(null, ys.concat([8]))); ys = ys.map(y => y + up); }
+  const H = Math.max.apply(null, [rows * RH + 8, colLeftTop + left.length * RH].concat(ys.map(y => y + 44))) + 8;
+  svg.setAttribute("viewBox", "0 0 1000 " + H);
+  const curve = (x1, y1, x2, y2) => `M${x1} ${y1}C${(x1 + x2) / 2} ${y1},${(x1 + x2) / 2} ${y2},${x2} ${y2}`;
+  const linked = new Set([sel]);
+  links.forEach(l => {
+    const a = pos[l.from], b = pos[l.to]; if (!a || !b) return;
+    if (l.from === sel) linked.add(l.to); if (l.to === sel) linked.add(l.from);
+    if (l.from !== sel && l.to !== sel) svg.appendChild(svgEl("path", { d: curve(240, a.y + 18, 720, b.y + 18), fill: "none", stroke: "var(--line)", "stroke-width": 1 }));
+  });
+  mine.forEach((l, i) => {
+    const a = pos[l.from], b = pos[l.to], y = ys[i] + 18;
+    svg.appendChild(svgEl("path", { d: curve(240, a.y + 18, 300, y), fill: "none", stroke: "var(--accent)", "stroke-width": 2 }));
+    svg.appendChild(svgEl("path", { d: curve(640, y, 720, b.y + 18), fill: "none", stroke: "var(--accent)", "stroke-width": 2 }));
+  });
+  items.forEach(n => {
+    const p = pos[n.code]; if (!p) return;
+    const isSel = n.code === sel, on = linked.has(n.code);
+    const g = svgEl("g", { class: "node", tabindex: "0", role: "button", "aria-pressed": String(isSel), "aria-label": label(n.code) });
+    g.appendChild(svgEl("rect", { x: p.x + 1, y: p.y, width: p.w - 2, height: 36, rx: 8, fill: isSel ? "var(--accent-soft)" : "var(--surface)", stroke: isSel || on ? "var(--accent)" : "var(--line)", "stroke-width": isSel ? 2 : 1 }));
+    const t = svgEl("text", { x: p.x + 12, y: p.y + 18, "dominant-baseline": "central", fill: on ? "var(--ink)" : "var(--muted)", "font-weight": on ? 600 : 400 });
+    t.textContent = clip(label(n.code), p.w > 250 ? 18 : 15); g.appendChild(t);
+    if (tipCount(n.code)) g.appendChild(svgEl("circle", { cx: p.x + p.w - 13, cy: p.y + 18, r: 4.5, class: "tipdot" }));
+    const pick = () => { sel = n.code; fanOn = true; render(); };
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    svg.appendChild(g);
+  });
+  mine.forEach((l, i) => {
+    const y = ys[i], m = modeOf(l);
+    const g = svgEl("g", { class: "node", tabindex: "0", role: "button", "aria-label": "할 일 " + l.task + " (" + MODES[m] + ")" });
+    const tip = svgEl("title", {}); tip.textContent = MODES[m] + ": " + l.task; g.appendChild(tip);
+    g.appendChild(svgEl("rect", { x: 300, y: y, width: 340, height: 36, rx: 8, fill: "var(--surface)", stroke: "var(--c-task)", "stroke-width": 1.5 }));
+    g.appendChild(svgEl("rect", { x: 311, y: y + 11, width: 14, height: 14, rx: 2, fill: m === "d" ? "var(--surface)" : "var(--c-task)", stroke: "var(--c-task)", "stroke-width": 2 }));
+    if (m === "td") g.appendChild(svgEl("circle", { cx: 318, cy: y + 18, r: 3, fill: "var(--surface)" }));
+    const t = svgEl("text", { x: 334, y: y + 18, "dominant-baseline": "central", fill: "var(--ink)" });
+    t.textContent = clip(l.task, 20); g.appendChild(t);
+    const go = () => focusCard(l.id);
+    g.addEventListener("click", go);
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    svg.appendChild(g);
+  });
+  renderCards();
+}
+
+function jumpBtn(code) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "jump"; b.textContent = label(code);
+  b.addEventListener("click", () => { sel = code; if (view === "graph") { restyle(); renderCards(); } else render(); });
+  return b;
+}
+function renderCards() {
+  const box = $("cards"); box.replaceChildren();
+  const note = t => { const p = document.createElement("p"); p.className = "empty"; p.textContent = t; box.appendChild(p); };
+  if (!sel) { $("head").textContent = "등록된 항목이 없습니다"; note("편집에서 항목과 연결을 추가하세요."); return; }
+  const ty = sel.includes(":") ? sel.split(":")[0] : null, val = ty ? sel.slice(ty.length + 1) : null;
+  const mine = links.filter(l => ty === "doc" ? docsOf(l).includes(val) : ty === "ev" ? evOf(l).includes(val) : ty === "task" ? l.id === val : (l.from === sel || l.to === sel))
+    .sort((a, b) => depth(a.id) - depth(b.id) || byCode({ code: a.from }, { code: b.from }) || byCode({ code: a.to }, { code: b.to }));
+  $("head").textContent = ty === "doc" ? "문서 「" + val + "」을(를) 쓰는 할 일 " + mine.length + "개"
+    : ty === "ev" ? "증적 「" + val + "」을(를) 남기는 할 일 " + mine.length + "개"
+    : ty === "task" ? "할 일: " + (mine[0] ? mine[0].task : "")
+    : label(sel);
+  if (!ty) {
+    const uniq = a => new Set(a).size, nd = uniq(mine.flatMap(docsOf)), ne = uniq(mine.flatMap(evOf)), nf = (defects[sel] && Array.isArray(defects[sel].list)) ? defects[sel].list.length : 0, nt = tips.filter(t => t.target === sel).length;
+    const s = document.createElement("div"); s.className = "sum";
+    [["할 일", mine.length], ["문서", nd], ["증적", ne], ["지적 사례", nf], ["조언", nt]].forEach(([k, v]) => { const d = document.createElement("div"); const b = document.createElement("b"); b.textContent = String(v); const sp = document.createElement("span"); sp.textContent = k; d.append(b, sp); if (!v) d.className = "z"; s.appendChild(d); });
+    box.appendChild(s);
+  }
+  if (!ty && crit[sel]) {
+    const c = crit[sel], card = document.createElement("article"); card.className = "card crit";
+    const h = document.createElement("h3"); h.textContent = "인증기준 요구사항"; card.appendChild(h);
+    const req = document.createElement("p"); req.className = "req"; req.textContent = c.req; card.appendChild(req);
+    const rows = c.only ? [["간편인증", "별표 7의2에는 없는 항목 (일반 인증에만 있음)"]]
+      : [["일반 인증", c.basic + " " + c.basicName + (c.basicReq ? " (요구사항 문구가 간편인증과 다름)" : " (요구사항 동일)")]];
+    if (c.basicReq) rows.push(["일반 문구", c.basicReq]);
+    rows.push(["별표 7의3", c.nofac ? c.nofac + " (주요 정보통신설비 미보유 중기업용 특례)" : "해당 항목 없음"]);
+    const more = document.createElement("details"); more.className = "cmp"; const sm = document.createElement("summary"); sm.textContent = "일반 인증·특례와 비교"; more.appendChild(sm);
+    rows.forEach(([k, v]) => { const r = document.createElement("div"); r.className = "row"; const a = document.createElement("span"); a.textContent = k; const b = document.createElement("span"); b.textContent = v; r.append(a, b); more.appendChild(r); });
+    card.appendChild(more); box.appendChild(card);
+  }
+  if (!ty && defects[sel] && Array.isArray(defects[sel].list) && defects[sel].list.length) defectCard(box, defects[sel]);
+  (ty === "task" && mine[0] ? [mine[0].to, mine[0].from] : !ty ? [sel] : []).forEach(c => tipCard(box, c, c !== sel));
+  if (!mine.length) { note("이 항목에는 아직 연결이 없습니다."); tipCard(box, "all"); return; }
+  mine.forEach(l => {
+    const card = document.createElement("article"); card.className = "card"; card.dataset.task = l.id;
+    const h = document.createElement("h3"), title = document.createElement("span");
+    if (ty) title.append(jumpBtn(l.from), document.createTextNode("  ↔  "), jumpBtn(l.to));
+    else title.append(jumpBtn(l.from === sel ? l.to : l.from));
+    h.appendChild(title);
+    if (editing && canWrite && !l.seed) {
+      const acts = document.createElement("span"); acts.className = "acts";
+      const ed = document.createElement("button"); ed.type = "button"; ed.textContent = "수정"; ed.addEventListener("click", () => openLinkForm(l));
+      const del = document.createElement("button"); del.type = "button"; del.textContent = "삭제";
+      del.addEventListener("click", () => { if (del.dataset.sure) removeLink(l.id); else { del.dataset.sure = "1"; del.textContent = "삭제 확인"; } });
+      acts.append(ed, del); h.appendChild(acts);
+    }
+    card.appendChild(h);
+    const tt = document.createElement("p"); tt.className = "tt"; tt.textContent = l.task; card.appendChild(tt);
+    const meta = document.createElement("div"); meta.className = "meta";
+    const m = modeOf(l), chip = (t, c) => { const s = document.createElement("span"); s.className = "chip " + (c || ""); s.textContent = t; meta.appendChild(s); };
+    chip(({ t: "양식 그대로", td: "양식에 값 정해 넣음", d: "직접 작성" })[m] || "", "m-" + m); if (l.approval) chip("승인 " + l.approval);
+    card.appendChild(meta);
+    const p = linkById(pre[l.id]), next = links.filter(x => pre[x.id] === l.id).map(x => x.task).join(", ");
+    [["정할 것", decideOf(l)], ["쓰는 문서", l.docs], ["남길 증적", l.evidence]].concat(p ? [["먼저 할 일", p.task]] : []).concat(next ? [["다음 할 일", next]] : []).forEach(([k, v]) => {
+      const r = document.createElement("div"); r.className = "row";
+      const a = document.createElement("span"); a.textContent = k;
+      const b = document.createElement("span"); b.textContent = v || "미정";
+      r.append(a, b); card.appendChild(r);
+    });
+    box.appendChild(card);
+  });
+  tipCard(box, "all");
+}
+function loadXlsx() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  return new Promise((ok, no) => { const s = document.createElement("script"); s.src = "lib/exceljs.min.js"; s.onload = () => window.ExcelJS ? ok(window.ExcelJS) : no(new Error("excel")); s.onerror = () => no(new Error("excel")); document.head.appendChild(s); });
+}
+function specRows() {
+  const basic = numMode === "basic", uniq = a => [...new Set(a)];
+  return items.slice().sort(byCode).map(i => {
+    const c = crit[i.code] || {}, mine = links.filter(l => l.to === i.code || l.from === i.code);
+    const dom = (basic ? gdom[dkey(c.basic || i.code)] : c.domain) || i.domain || "";
+    const req = basic ? (c.basicReq || c.req || "") : (c.req || "");
+    const docs = uniq(mine.flatMap(l => l.docs.split(",").map(s => s.trim()).filter(Boolean)));
+    const evs = uniq(mine.flatMap(l => l.evidence.split(",").map(s => s.trim()).filter(Boolean)));
+    const tasks = uniq(mine.map(l => l.task));
+    return { dom, code: shown(i.code).replace(/^G/, ""), name: c.name || i.name, req, tasks, docs, evs };
+  });
+}
+function buildSpec(E, rows, basic, today) {
+  const scope = basic ? "일반 인증 101개 항목" : "간편인증(별표 7의2) 62개 항목";
+  const C = { navy: "FF4A4744", ink: "FF1A2238", paper: "FFF5EBDB", cream: "FFD9C9B4", gold: "FFFDF1C7", coral: "FFC94F53", grey: "FF7A726C", line: "FFE6DCCD", white: "FFFFFFFF", soft: "FFFBF8F3" };
+  const FN = "Pretendard";
+  const font = o => Object.assign({ name: FN, size: 10, color: { argb: C.ink } }, o || {});
+  const fill = c => ({ type: "pattern", pattern: "solid", fgColor: { argb: c } });
+  const hair = { style: "thin", color: { argb: C.line } };
+  const grid = { top: hair, bottom: hair, left: hair, right: hair };
+  const wb = new E.Workbook(); wb.creator = "ISMS-P 연동 지도"; wb.created = new Date();
+  const lines = (s, w) => String(s || "").split("\n").reduce((n, p) => n + Math.max(1, Math.ceil(p.length / w)), 0);
+  const page = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.25, footer: 0.25 } };
+  const foot = { oddFooter: "&L&8ISMS-P 운영명세서 초안 · " + scope + "&R&8&P / &N" };
+  const titleBlock = (ws, title, span) => {
+    ws.getRow(1).height = 8;
+    ws.mergeCells(2, 1, 2, span); const t = ws.getCell(2, 1); t.value = title; t.font = font({ size: 20, bold: true }); t.alignment = { vertical: "middle" }; ws.getRow(2).height = 34;
+    ws.mergeCells(3, 1, 3, span); const m = ws.getCell(3, 1);
+    m.value = { richText: [{ text: "기준  ", font: font({ size: 9, color: { argb: C.grey } }) }, { text: scope, font: font({ size: 9, bold: true }) }, { text: "     만든 날  ", font: font({ size: 9, color: { argb: C.grey } }) }, { text: today, font: font({ size: 9, bold: true }) }, { text: "     버전  ", font: font({ size: 9, color: { argb: C.grey } }) }, { text: "v1.0", font: font({ size: 9, bold: true }) }] };
+    m.alignment = { vertical: "middle" }; ws.getRow(3).height = 18;
+    ws.mergeCells(4, 1, 4, span); ws.getCell(4, 1).border = { bottom: { style: "medium", color: { argb: C.coral } } }; ws.getRow(4).height = 6;
+  };
+  // 작성 안내
+  const g = wb.addWorksheet("작성 안내", { views: [{ showGridLines: false }], pageSetup: Object.assign({}, page, { orientation: "portrait" }), headerFooter: foot, properties: { tabColor: { argb: C.coral } } });
+  g.columns = [{ width: 2 }, { width: 14 }, { width: 58 }, { width: 50 }, { width: 2 }];
+  titleBlock(g, "작성 안내", 5);
+  g.getRow(5).height = 12;
+  g.mergeCells(6, 2, 6, 4); const leg = g.getCell(6, 2);
+  leg.value = { richText: [{ text: "■ ", font: font({ color: { argb: "FFF9C846" } }) }, { text: "노란 칸은 직접 고르거나 채우는 칸입니다.   ", font: font() }, { text: "[작성 필요]", font: font({ bold: true, color: { argb: C.coral } }) }, { text: " 표시는 회사의 실제 내용으로 바꿔 써야 하는 칸입니다.", font: font() }] };
+  leg.fill = fill(C.soft); leg.alignment = { vertical: "middle", wrapText: true, indent: 1 }; g.getRow(6).height = 30;
+  g.getRow(7).height = 12;
+  ["칸", "작성 방법", "예시 (2.4.4 비밀번호 관리)"].forEach((h, i) => { const c = g.getCell(8, 2 + i); c.value = h; c.font = font({ bold: true, color: { argb: C.white } }); c.fill = fill(C.navy); c.alignment = { horizontal: "center", vertical: "middle" }; c.border = grid; });
+  g.getRow(8).height = 26;
+  const guide = [
+    ["①운영여부", "칸을 누르면 나오는 목록에서 Y(운영함), N(운영하지 않음), N/A(해당 없음) 중 하나를 고릅니다.", "Y"],
+    ["②인증구분", "목록에서 ISMS, ISMS-P, ISMS & ISMS-P 중 하나를 고릅니다.", "ISMS-P"],
+    ["③운영현황", "지도에 연결된 할 일이 들어 있습니다. 누가, 언제, 무엇을, 어떻게 했는지 육하원칙으로 바꿔 씁니다. N이면 미선택 사유를 적습니다.", "정보보호팀은 계정 및 접근통제 지침에 따라 모든 정보시스템에 9자리 이상·3종 조합 비밀번호와 5회 실패 시 잠금을 적용하고, 분기마다 설정을 점검함(2026. 9. 점검 완료)"],
+    ["④관련문서", "인증기준 안내서 증거자료 예시에 맞춘 문서 이름입니다. 회사 문서명과 세부 조항 번호로 바꿔 씁니다.", "계정 및 접근통제 지침 제12조(비밀번호 관리)"],
+    ["⑤기록", "남길 증적의 이름입니다. 실제 파일명, 보관 위치, 날짜로 바꿔 씁니다.", "AWS IAM 비밀번호 정책 설정 화면(2026-09-01 캡처), 분기 점검 결과(2026-09-30)"],
+    ["주의", "참고용 초안이며 인증 통과를 보장하지 않습니다. 제출할 때는 인증기관이 배포한 최신 운영명세서 양식에 옮겨 적습니다.", ""]
+  ];
+  guide.forEach((row, i) => {
+    const r = 9 + i, warn = row[0] === "주의";
+    const k = g.getCell(r, 2); k.value = row[0]; k.font = font({ bold: true, color: { argb: warn ? C.coral : C.ink } }); k.fill = fill(C.paper); k.alignment = { horizontal: "center", vertical: "middle" }; k.border = grid;
+    const v = g.getCell(r, 3); v.value = row[1]; v.font = font(); v.alignment = { vertical: "middle", wrapText: true, indent: 1 }; v.border = grid;
+    const x = g.getCell(r, 4); x.value = row[2]; x.font = font({ color: { argb: C.grey } }); x.alignment = { vertical: "middle", wrapText: true, indent: 1 }; x.border = grid;
+    g.getRow(r).height = Math.max(lines(row[1], 40), lines(row[2], 32), 1) * 15 + 16;
+  });
+  // 본 시트
+  const HR = 6, cols = [{ k: "분야", w: 14 }, { k: "항목", w: 7 }, { k: "항목명", w: 17 }, { k: "상세내용 (인증기준)", w: 46 }, { k: "①\n운영여부", w: 9 }, { k: "②\n인증구분", w: 13 }, { k: "③ 운영현황 (또는 미선택사유)", w: 50 }, { k: "④ 관련문서\n(정책·지침 세부 조항 번호까지)", w: 32 }, { k: "⑤ 기록 (증적자료)", w: 32 }];
+  const ws = wb.addWorksheet(basic ? "일반 인증" : "간편인증", { views: [{ state: "frozen", xSplit: 3, ySplit: HR, showGridLines: false, zoomScale: 100 }], pageSetup: Object.assign({}, page, { printTitlesRow: HR + ":" + HR }), headerFooter: foot, properties: { tabColor: { argb: C.navy } } });
+  ws.columns = cols.map(c => ({ width: c.w }));
+  titleBlock(ws, "ISMS-P 운영명세서 초안", 9);
+  ws.getRow(5).height = 10;
+  cols.forEach((c, i) => { const h = ws.getCell(HR, i + 1); h.value = c.k; h.font = font({ bold: true, color: { argb: C.white } }); h.fill = fill(C.navy); h.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; h.border = { left: { style: "thin", color: { argb: "FF6A6562" } }, right: { style: "thin", color: { argb: "FF6A6562" } } }; });
+  ws.getRow(HR).height = 36;
+  const SEC = { "1": "가.  관리체계 수립 및 운영", "2": "나.  보호대책 요구사항", "3": "다.  개인정보 처리 단계별 요구사항" };
+  let r = HR + 1, sec = "", domStart = -1, dom = "", n = 0;
+  const closeDom = () => { if (domStart >= 0 && r - 1 > domStart) ws.mergeCells(domStart, 1, r - 1, 1); };
+  rows.forEach(x => {
+    const s1 = x.code.split(".")[0];
+    if (s1 !== sec) {
+      closeDom(); domStart = -1; dom = ""; sec = s1;
+      ws.mergeCells(r, 1, r, 9); const s = ws.getCell(r, 1); s.value = SEC[s1] || ""; s.font = font({ size: 11, bold: true }); s.fill = fill(C.cream); s.alignment = { vertical: "middle", indent: 1 };
+      ws.getRow(r).height = 24; r++;
+    }
+    if (x.dom !== dom) { closeDom(); dom = x.dom; domStart = r; }
+    n++;
+    const band = n % 2 === 0 ? C.soft : C.white;
+    const set = (c, v, f, a, bg) => { const cell = ws.getCell(r, c); cell.value = v; cell.font = f || font(); cell.alignment = Object.assign({ vertical: "top", wrapText: true }, a || {}); cell.border = grid; cell.fill = fill(bg || band); return cell; };
+    const todo = { text: "[작성 필요] ", font: font({ bold: true, color: { argb: C.coral } }) };
+    const status = x.tasks.length ? { richText: [todo, { text: "아래 할 일의 실제 수행 내용을 육하원칙으로 기재\n", font: font({ color: { argb: C.grey } }) }, { text: x.tasks.map(t => "•  " + t).join("\n"), font: font() }] } : { richText: [todo] };
+    const docs = x.docs.map(d => "•  " + d).join("\n"), evs = x.evs.map(d => "•  " + d).join("\n");
+    set(1, x.dom, font({ bold: true }), { horizontal: "center", vertical: "middle" }, C.paper);
+    set(2, x.code, font({ bold: true, color: { argb: C.coral } }), { horizontal: "center" });
+    set(3, x.name, font({ bold: true, size: 11 }));
+    set(4, x.req, font({ size: 9, color: { argb: C.grey } }), { indent: 0 });
+    set(5, null, font({ bold: true }), { horizontal: "center", vertical: "middle" }, C.gold);
+    set(6, null, font({ bold: true }), { horizontal: "center", vertical: "middle", shrinkToFit: true, wrapText: false }, C.gold);
+    set(7, status, null, {});
+    set(8, docs, font(), {});
+    set(9, evs, font(), {});
+    const taskText = x.tasks.map(t => "•  " + t).join("\n") + "\n" + "[작성 필요] 아래 할 일의 실제 수행 내용을 육하원칙으로 기재";
+    const h = Math.max(lines(x.req, 44), lines(taskText, 48), lines(docs, 30), lines(evs, 30), lines(x.name, 13), 2);
+    ws.getRow(r).height = Math.min(409, h * 14 + 10); r++;
+  });
+  closeDom();
+  const last = r - 1;
+  ws.dataValidations.add("E" + (HR + 1) + ":E" + last, { type: "list", allowBlank: true, formulae: ['"Y,N,N/A"'], showErrorMessage: true, errorTitle: "운영여부", error: "Y, N, N/A 중에서 골라 주세요." });
+  ws.dataValidations.add("F" + (HR + 1) + ":F" + last, { type: "list", allowBlank: true, formulae: ['"ISMS,ISMS-P,ISMS & ISMS-P"'], showErrorMessage: true, errorTitle: "인증구분", error: "목록에서 골라 주세요." });
+  ws.addConditionalFormatting({ ref: "E" + (HR + 1) + ":F" + last, rules: [{ type: "expression", priority: 1, formulae: ['LEN(TRIM(E' + (HR + 1) + '))>0'], style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: "FFE3F1EC" } } } }] });
+  ws.addConditionalFormatting({ ref: "E" + (HR + 1) + ":E" + last, rules: [{ type: "cellIs", operator: "equal", priority: 0, formulae: ['"N"'], style: { font: { color: { argb: C.coral }, bold: true } } }] });
+  ws.autoFilter = { from: { row: HR, column: 1 }, to: { row: HR, column: 9 } };
+  return wb;
+}
+async function exportSpec() {
+  const btn = $("btn-export"); btn.disabled = true; const old = btn.textContent; btn.textContent = "만드는 중…";
+  try {
+    const E = await loadXlsx(), basic = numMode === "basic", rows = specRows(), today = new Date().toISOString().slice(0, 10);
+    const dl = window.claude ? await window.claude.use("downloads") : null;
+    if (!dl) { setStatus("이 화면에서는 파일을 내려받을 수 없습니다. claude.ai에서 지도를 열어 다시 시도해 주세요."); return; }
+    const buf = await buildSpec(E, rows, basic, today).xlsx.writeBuffer();
+    try { await dl.save({ filename: "운영명세서 초안_" + (basic ? "일반 인증" : "간편인증") + "_" + today.replace(/-/g, "").slice(2) + "_v1.0.xlsx", data: new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) }); setStatus("운영명세서 초안을 내려받았습니다 (" + rows.length + "개 항목)."); }
+    catch (e) { const c = e && e.code; setStatus(c === "declined" ? "내려받기를 취소했습니다." : c === "rate_limited" ? "이미 열린 확인 창이 있습니다. 잠시 후 다시 눌러 주세요." : c === "host_unavailable" ? "이 앱에서는 파일을 저장할 수 없습니다. 브라우저나 컴퓨터에서 열어 주세요." : "파일을 내려받지 못했습니다 (" + (c || "오류") + ")."); }
+  } catch (e) { setStatus("운영명세서 초안을 만들지 못했습니다. 엑셀 기능을 불러오지 못했습니다."); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+function defectCard(box, d) {
+  const card = document.createElement("article"); card.className = "card defect";
+  const h = document.createElement("h3"); h.textContent = "자주 지적되는 결함 " + d.list.length + "건"; card.appendChild(h);
+  const mk = (s, i) => { const p = document.createElement("p"); p.className = "defi"; p.textContent = "사례 " + (i + 1) + ". " + s; return p; };
+  d.list.slice(0, 1).forEach((s, i) => card.appendChild(mk(s, i)));
+  if (d.list.length > 1) { const more = document.createElement("details"); const sm = document.createElement("summary"); sm.textContent = "나머지 " + (d.list.length - 1) + "건 보기"; more.appendChild(sm); d.list.slice(1).forEach((s, i) => more.appendChild(mk(s, i + 1))); card.appendChild(more); }
+  const n = document.createElement("p"); n.className = "tipnote"; n.textContent = "출처: " + (defSrc || "ISMS-P 인증기준 안내서") + " 「" + d.gen + "」 결함사례 원문 인용. 일반 인증 항목 기준의 사례입니다."; card.appendChild(n);
+  box.appendChild(card);
+}
+function tipCard(box, code, named) {
+  const list = tips.filter(t => t.target === code), canEdit = editing && canWrite && !!db, all = code === "all";
+  if (!list.length && !(canEdit && (all || item(code)))) return;
+  const card = document.createElement(all ? "details" : "article"); card.className = "card tip";
+  const h = document.createElement(all ? "summary" : "h3"); h.textContent = (all ? "어느 항목에나 해당하는 조언 " : "베테랑의 조언 ") + list.length + "건" + (named ? " · " + label(code) : ""); card.appendChild(h);
+  list.forEach(t => {
+    const d = document.createElement("div"); d.className = "tipi";
+    const top = document.createElement("div"); top.className = "tiph";
+    const b = document.createElement("b"); b.textContent = t.title;
+    const g = document.createElement("span"); g.className = "badge " + t.src; g.textContent = t.src === "exp" ? "한 회사의 준비 경험" : t.src === "ext" ? "외부 자료" : "일반 실무 참고";
+    top.append(b, g); const p = document.createElement("p"); p.textContent = t.text; d.append(top, p);
+    if (t.ref) { const rf = document.createElement("p"); rf.className = "tipref"; rf.textContent = "근거: " + t.ref; d.appendChild(rf); }
+    if (canEdit && !t.ext) {
+      const acts = document.createElement("span"); acts.className = "acts";
+      const ed = document.createElement("button"); ed.type = "button"; ed.textContent = "수정"; ed.addEventListener("click", () => tipForm(card, code, t));
+      const del = document.createElement("button"); del.type = "button"; del.textContent = "삭제";
+      del.addEventListener("click", async () => { if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "삭제 확인"; return; } try { await db.doc("tips/" + t.id).delete(); } catch (e) { setStatus("조언을 삭제하지 못했습니다."); } });
+      acts.append(ed, del); d.appendChild(acts);
+    }
+    card.appendChild(d);
+  });
+  if (list.length) { const n = document.createElement("p"); n.className = "tipnote"; n.textContent = "조언은 모두 참고용입니다. 「한 회사의 준비 경험」은 한 회사가 인증을 준비하며 정리한 원칙을 일반화한 것이고, 「일반 실무 참고」는 널리 쓰이는 실무 내용을 적은 것이며, 「외부 자료」는 업체 가이드나 전문 서적에서 가져와 근거를 함께 적은 것입니다. 어느 쪽도 공식 기준이 아닙니다."; card.appendChild(n); }
+  if (canEdit) { const add = document.createElement("button"); add.type = "button"; add.textContent = "조언 추가"; add.style.marginTop = "10px"; add.addEventListener("click", () => tipForm(card, code, null)); card.appendChild(add); }
+  if (all && canEdit) card.open = true;
+  box.appendChild(card);
+}
+function tipForm(card, code, t) {
+  const old = card.querySelector(".tipform"); if (old) old.remove();
+  const f = document.createElement("form"); f.className = "tipform";
+  const ti = document.createElement("input"); ti.maxLength = 60; ti.placeholder = "한 줄 요지 (예: 규칙은 설정 화면으로 증명합니다)"; ti.value = t ? t.title : ""; ti.setAttribute("aria-label", "조언의 한 줄 요지");
+  const tx = document.createElement("textarea"); tx.maxLength = 500; tx.placeholder = "이유와 방법을 두세 문장으로 적습니다."; tx.value = t ? t.text : ""; tx.setAttribute("aria-label", "조언의 내용");
+  const sr = document.createElement("select"); sr.setAttribute("aria-label", "조언의 근거");
+  [["exp", "한 회사의 준비 경험"], ["draft", "일반 실무 참고"]].forEach(([v, n]) => { const o = document.createElement("option"); o.value = v; o.textContent = n; sr.appendChild(o); }); sr.value = t ? t.src : "exp";
+  const ok = document.createElement("button"); ok.type = "submit"; ok.textContent = "저장";
+  const no = document.createElement("button"); no.type = "button"; no.textContent = "취소"; no.addEventListener("click", () => f.remove());
+  const row = document.createElement("span"); row.className = "acts"; row.append(ok, no); f.append(ti, tx, sr, row);
+  f.addEventListener("submit", async e => {
+    e.preventDefault(); const title = ti.value.trim(), text = tx.value.trim(); if (!title || !text) { setStatus("요지와 내용을 모두 입력하세요."); return; }
+    const data = { target: code, title, text, src: sr.value, at: t ? t.at : Date.now() };
+    try { if (t) await db.doc("tips/" + t.id).set(data); else await db.collection("tips").add(data); } catch (err) { setStatus("조언을 저장하지 못했습니다."); }
+  });
+  card.appendChild(f); ti.focus();
+}
+function fillSelect(el, group, value) {
+  el.replaceChildren();
+  items.filter(i => i.group === group).sort(byCode).forEach(i => { const o = document.createElement("option"); o.value = i.code; o.textContent = i.code + " " + i.name; el.appendChild(o); });
+  if (value) el.value = value;
+}
+function openLinkForm(l) {
+  editId = l ? l.id : null; $("item-form").hidden = true; $("lf-err").textContent = "";
+  const s = item(sel);
+  fillSelect($("lf-from"), "mgmt", l ? l.from : (s && s.group === "mgmt" ? sel : null));
+  fillSelect($("lf-to"), "control", l ? l.to : (s && s.group === "control" ? sel : null));
+  const ps = $("lf-pre"); ps.replaceChildren();
+  const none = document.createElement("option"); none.value = ""; none.textContent = "없음 (바로 시작 가능)"; ps.appendChild(none);
+  links.filter(x => x.id !== editId).sort((a, b) => byCode({ code: a.to }, { code: b.to })).forEach(x => { const o = document.createElement("option"); o.value = x.id; o.textContent = label(x.to) + " · " + x.task; ps.appendChild(o); });
+  ps.value = l && pre[l.id] ? pre[l.id] : "";
+  $("lf-mode").value = l && MODES[l.mode] ? l.mode : ""; $("lf-decide").value = l ? l.decide : "";
+  $("lf-task").value = l ? l.task : ""; $("lf-docs").value = l ? l.docs : ""; $("lf-approval").value = l ? l.approval : ""; $("lf-evidence").value = l ? l.evidence : "";
+  $("link-form").hidden = false; $("lf-task").focus();
+}
+async function removeLink(id) {
+  if (!db) return;
+  try { await db.doc("links/" + id).delete(); await db.doc("flows/" + id).delete(); } catch (e) { setStatus("삭제하지 못했습니다. 잠시 후 다시 시도하세요."); }
+}
+function writeFailed(e, errEl) {
+  if (e && e.code === "invalid_argument") { canWrite = false; applyEditState(); errEl.textContent = "이 문서를 수정할 권한이 없습니다."; }
+  else errEl.textContent = "저장하지 못했습니다. 잠시 후 다시 시도하세요.";
+}
+
+$("link-form").addEventListener("submit", async e => {
+  e.preventDefault(); const err = $("lf-err");
+  const data = { from: $("lf-from").value, to: $("lf-to").value, task: $("lf-task").value.trim(), mode: $("lf-mode").value, decide: $("lf-decide").value.trim(), docs: $("lf-docs").value.trim(), approval: $("lf-approval").value.trim(), evidence: $("lf-evidence").value.trim() };
+  if (!data.from || !data.to) { err.textContent = "양쪽 항목을 모두 선택하세요."; return; }
+  if (!data.task) { err.textContent = "할 일을 입력하세요."; return; }
+  if (!db) { err.textContent = "저장소에 연결되지 않아 저장할 수 없습니다."; return; }
+  try {
+    let id = editId;
+    if (id) await db.doc("links/" + id).set(data); else id = (await db.collection("links").add(data)).id;
+    const want = $("lf-pre").value;
+    if (want && want !== pre[id]) await db.doc("flows/" + id).set({ from: want });
+    else if (!want && pre[id]) await db.doc("flows/" + id).delete();
+    $("link-form").hidden = true;
+  } catch (x) { writeFailed(x, err); }
+});
+$("lf-cancel").addEventListener("click", () => { $("link-form").hidden = true; });
+["lf-task", "lf-from", "lf-to"].forEach(id => $(id).addEventListener("input", () => { $("lf-err").textContent = ""; }));
+
+$("item-form").addEventListener("submit", async e => {
+  e.preventDefault(); const err = $("if-err");
+  const code = $("if-code").value.trim(), name = $("if-name").value.trim(), group = $("if-group").value;
+  if (!/^\d+(\.\d+){1,3}$/.test(code)) { err.textContent = "항목 번호는 2.5.1과 같은 형식으로 입력하세요."; return; }
+  if (!name) { err.textContent = "항목 이름을 입력하세요."; return; }
+  if (item(code)) { err.textContent = "이미 등록된 항목 번호입니다."; return; }
+  if (!db) { err.textContent = "저장소에 연결되지 않아 저장할 수 없습니다."; return; }
+  try { await db.doc("items/" + code).set({ code, name, group, domain: group === "control" ? $("if-domain").value.trim() : "" }); sel = code; $("item-form").hidden = true; $("if-code").value = ""; $("if-name").value = ""; $("if-domain").value = ""; }
+  catch (x) { writeFailed(x, err); }
+});
+$("if-cancel").addEventListener("click", () => { $("item-form").hidden = true; });
+["if-code", "if-name"].forEach(id => $(id).addEventListener("input", () => { $("if-err").textContent = ""; }));
+
+function applyEditState() {
+  const b = $("btn-edit"); b.hidden = !canWrite; if (!canWrite) editing = false;
+  b.setAttribute("aria-pressed", String(editing)); b.textContent = editing ? "편집 마침" : "편집";
+  $("btn-add-link").hidden = !editing; $("btn-add-item").hidden = !editing;
+  $("group-form").hidden = view !== "graph" || !canWrite || !db;
+  if (!editing) { $("link-form").hidden = true; $("item-form").hidden = true; }
+  renderCards(); paintGroups();
+}
+$("btn-edit").addEventListener("click", () => { editing = !editing; applyEditState(); });
+$("btn-add-link").addEventListener("click", () => openLinkForm(null));
+$("btn-add-item").addEventListener("click", () => { $("link-form").hidden = true; $("if-err").textContent = ""; $("item-form").hidden = false; $("if-code").focus(); });
+
+{ let rt = 0; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if (view === "graph" && gNode && Math.abs(graphW() - lastW) > 40) drawGraph(); }, 200); }); ro.observe($("map")); }
+["howto", "viewopts"].forEach(id => { const d = $(id); if (!d) return; try { if (localStorage.getItem("linkage-open-" + id) === "1") d.open = true; } catch (e) {} d.addEventListener("toggle", () => { try { localStorage.setItem("linkage-open-" + id, d.open ? "1" : "0"); } catch (e) {} }); });
+(async function start() {
+  const timer = setTimeout(() => setStatus("데이터를 아직 불러오지 못했습니다. 연결 상태를 확인하세요."), 10000);
+  const ready = () => got.i && got.l;
+  const done = () => { if (ready()) { clearTimeout(timer); setStatus(items.length ? "항목 " + items.length + "개, 할 일 " + links.length + "개" : "등록된 데이터가 없습니다."); render(); } };
+  const fail = () => { clearTimeout(timer); setStatus("데이터 저장소에 연결할 수 없습니다."); };
+  if (!window.claude || !window.claude.use) { fail(); canWrite = false; applyEditState(); return; }
+  db = await window.claude.use("db");
+  if (!db) { fail(); canWrite = false; applyEditState(); return; }
+  db.collection("items").onSnapshot(s => {
+    dbItems = s.docs.map(d => { const v = d.data() || {}; return { code: str(v.code) || d.id, name: str(v.name), domain: str(v.domain), group: v.group === "control" ? "control" : "mgmt" }; });
+    applyMode(); got.i = true; done();
+  }, fail);
+  db.collection("links").onSnapshot(s => {
+    dbLinks = s.docs.map(d => { const v = d.data() || {}; return { id: d.id, from: str(v.from), to: str(v.to), task: str(v.task), mode: str(v.mode), decide: str(v.decide), docs: str(v.docs), approval: str(v.approval), evidence: str(v.evidence) }; });
+    applyMode(); got.l = true; done();
+  }, fail);
+  db.collection("flows").onSnapshot(s => { dbPre = {}; s.docs.forEach(d => { const f = str((d.data() || {}).from); if (f) dbPre[d.id] = f; }); applyMode(); if (ready()) render(); }, () => {});
+  db.collection("meta").onSnapshot(s => { seedDone = s.docs.some(d => d.id === "basicSeed" && !!(d.data() || {}).done); applyMode(); if (ready()) render(); }, () => {});
+  db.collection("tips").onSnapshot(s => {
+    dbTips = s.docs.map(d => { const v = d.data() || {}; return { id: d.id, target: str(v.target) || "all", title: str(v.title), text: str(v.text), src: v.src === "exp" ? "exp" : "draft", at: Number(v.at) || 0 }; }).sort((a, b) => a.at - b.at);
+    applyTips(); countFixes(); if (ready()) render();
+  }, () => {});
+  db.collection("groups").onSnapshot(s => {
+    groups = s.docs.map(d => { const v = d.data() || {}; return { id: d.id, field: str(v.field) || "all", text: str(v.text), color: str(v.color), at: Number(v.at) || 0 }; }).sort((a, b) => a.at - b.at);
+    if (ready()) paintGroups();
+  }, () => {});
+  const user = await window.claude.use("user");
+  if (user && user.can) { try { const ok = await user.can("data.write"); if (ok === false) { canWrite = false; applyEditState(); } } catch (e) {} }
+})();
+</script>
+</body>
+</html>
