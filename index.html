@@ -150,10 +150,10 @@ main.g{grid-template-columns:minmax(0,1fr) 340px}
 #group-form input{flex:1;min-width:120px}
 #group-form button{font-size:13px;padding:4px 10px}
 .edge{stroke:var(--muted);stroke-opacity:.55;stroke-width:1.2;fill:none}
-#map .edge{transition:opacity .5s ease,stroke .5s ease,stroke-width .5s ease}
-#map .gn{transition:opacity .5s ease}
-#map .gl text{transition:opacity .3s ease}
-#map .gn circle,#map .gn rect{transition:stroke .5s ease,stroke-width .5s ease,fill .5s ease}
+#map .edge{transition:opacity .18s ease,stroke .18s ease,stroke-width .18s ease}
+#map .gn{transition:opacity .18s ease}
+#map .gl text{transition:opacity .15s ease}
+#map .gn circle,#map .gn rect{transition:stroke .18s ease,stroke-width .18s ease,fill .18s ease}
 .edge.flow{stroke:var(--ink);stroke-width:2;pointer-events:none}
 #map .edge.flow:not(.show){opacity:0!important}
 .edge.flow.show{opacity:1}
@@ -581,8 +581,9 @@ function restyle() {
     ["doc", "ev"].forEach(k => { if (bun[k].size < BUNDLE_MIN) { bun[k].forEach(x => reach.add(x)); bun[k].clear(); } else bun[k].forEach(x => reach.delete(x)); });
   }
   const inBun = id => bun.doc.has(id) || bun.ev.has(id), fNode = focus ? gNodes.find(n => n.id === focus) : null;
-  gBun.selectAll("*").remove();
-  if (fNode && gPlan) [["doc", "문서", "k-d"], ["ev", "증적", "k-e"]].forEach(([k, name, cls]) => {
+  if (!hover) gBun.selectAll("*").remove();
+  gBun.attr("opacity", hover ? 0 : 1);
+  if (fNode && gPlan && !hover) [["doc", "문서", "k-d"], ["ev", "증적", "k-e"]].forEach(([k, name, cls]) => {
     const sh = gPlan.shelves.find(x => x.id === k); if (!bun[k].size || !sh) return;
     const tx = Math.max(sh.x + 40, Math.min(sh.x + sh.w - 40, fNode.x + (k === "doc" ? -14 : 14))), ty = sh.y, dy = ty - fNode.y;
     gBun.append("rect").attr("class", "bbox " + cls).attr("x", sh.x).attr("y", sh.y).attr("width", sh.w).attr("height", sh.h).attr("rx", 14);
@@ -592,7 +593,7 @@ function restyle() {
   const hot0 = e => !!focus && (core.has(e.source.id) || core.has(e.target.id)) && reach.has(e.source.id) && reach.has(e.target.id);
   const packed = new Set(), byTag = {};
   gLinks.forEach(e => { if (!e.flow && e.far && hot0(e)) (byTag[e.tag] || (byTag[e.tag] = [])).push(e); });
-  if (fNode && gPlan) Object.keys(byTag).forEach(tag => {
+  if (fNode && gPlan && !hover) Object.keys(byTag).forEach(tag => {
     const es = byTag[tag]; if (es.length < BUNDLE_MIN) return;
     packed.add(tag);
     const farOf = e => e.source.id === focus ? e.target : e.target.id === focus ? e.source : core.has(e.source.id) && !core.has(e.target.id) ? e.target : core.has(e.target.id) && !core.has(e.source.id) ? e.source : e.target;
@@ -811,8 +812,8 @@ function drawGraph() {
   svg.on("click.clear", e => { if (e.target === svg.node() && fanOn) { fanOn = false; restyle(); } });
   gNode.on("click", (e, d) => { if (!e.defaultPrevented) pick(d); })
     .on("keydown", (e, d) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(d); } })
-    .on("mouseenter", (e, d) => { if (fanOn && pinLit && !pinLit.has(d.id)) return; clearTimeout(hoverT); hover = d.id; restyle(); })
-    .on("mouseleave", () => { clearTimeout(hoverT); hoverT = setTimeout(() => { hover = null; restyle(); }, 160); });
+    .on("mouseenter", (e, d) => { if (fanOn && pinLit && !pinLit.has(d.id)) return; clearTimeout(hoverT); if (hover === d.id) return; const go = () => { hover = d.id; restyle(); }; if (hover) go(); else hoverT = setTimeout(go, 90); })
+    .on("mouseleave", () => { clearTimeout(hoverT); hoverT = setTimeout(() => { if (hover === null) return; hover = null; restyle(); }, 220); });
   const tick = () => {
     gLine.attr("d", e => {
       const a = e.source, b = e.target, dx = b.x - a.x, dy = b.y - a.y;
