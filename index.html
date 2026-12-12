@@ -44,6 +44,18 @@ header h1{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.02em;l
 .tools #btn-export{background:var(--gold);border-color:var(--gold);color:#1A2238;font-weight:700}
 .tools #btn-export:hover{background:#FFD866}
 .tools button[aria-pressed="true"]{background:var(--band-ink);color:var(--band)}
+.fbwrap{position:relative;display:inline-flex}
+.tools #btn-fb[aria-expanded="true"]{background:rgba(255,255,255,.14);border-color:var(--band-ink)}
+.fbmenu{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:min(330px,calc(100vw - 32px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 36px rgba(26,34,56,.22);padding:14px}
+.fbmenu h2{font-size:15px;font-weight:800;margin:0 0 10px}
+.fbmenu a{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none;margin-top:8px;transition:border-color .15s,background .15s}
+.fbmenu a:hover{border-color:var(--accent);background:var(--soft)}
+.fbmenu a b{font-size:14.5px}
+.fbmenu a span{font-size:12.5px;color:var(--muted)}
+.fbmenu a.bug b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--coral,#C94F53);margin-right:7px;vertical-align:1px}
+.fbmenu a.idea b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold,#F9C846);margin-right:7px;vertical-align:1px}
+.fbmenu p{font-size:12px;color:var(--muted);margin:12px 0 0;line-height:1.5}
+@media (max-width:600px){.fbmenu{position:fixed;left:16px;right:16px;width:auto}}
 .card.crit{background:var(--soft);border-color:var(--line)}
 .card.crit h3{color:var(--accent)}
 #status{max-width:1840px;margin:0 auto;padding:0 24px 12px;font-size:13px;color:var(--band-ink);opacity:.78;min-height:20px}
@@ -67,6 +79,13 @@ header h1{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.02em;l
     <select id="num-mode" aria-label="항목 번호 체계"><option value="simple">기준: 간편인증(별표 7의2) 62개</option><option value="basic">기준: 일반 인증 101개</option></select>
     <button id="btn-view" type="button">두 열로 보기</button>
     <button id="btn-export" type="button" title="현재 기준(간편/일반)의 항목별 할 일·문서·증적을 운영명세서 양식 칸에 맞춰 엑셀로 내려받습니다">운영명세서 초안 내려받기</button>
+    <span class="fbwrap"><button id="btn-fb" type="button" aria-expanded="false" aria-controls="fbmenu">오류 제보·건의</button>
+      <div class="fbmenu" id="fbmenu" role="dialog" aria-label="오류 제보·건의" hidden>
+        <h2>오류 제보·건의</h2>
+        <a class="bug" id="fb-bug" target="_blank" rel="noopener noreferrer" href="https://github.com/kgg1226/isms-p-mapping/issues/new"><b>오류 제보</b><span>내용이 틀렸거나 화면이 제대로 작동하지 않을 때</span></a>
+        <a class="idea" id="fb-idea" target="_blank" rel="noopener noreferrer" href="https://github.com/kgg1226/isms-p-mapping/issues/new"><b>건의</b><span>더하거나 바꾸면 좋을 점이 있을 때</span></a>
+        <p>GitHub 이슈로 접수합니다. GitHub 계정이 필요하며, 남긴 글은 누구나 볼 수 있습니다. 회사 이름이나 개인정보는 적지 말아 주세요.</p>
+      </div></span>
     <button id="btn-edit" type="button" aria-pressed="false">편집</button>
     <button id="btn-add-link" type="button" hidden>연결 추가</button>
     <button id="btn-add-item" type="button" hidden>항목 추가</button>
@@ -1272,6 +1291,40 @@ $("btn-add-item").addEventListener("click", () => { $("link-form").hidden = true
   }, () => {});
   const user = await window.claude.use("user");
   if (user && user.can) { try { const ok = await user.can("data.write"); if (ok === false) { canWrite = false; applyEditState(); } } catch (e) {} }
+})();
+
+/* 오류 제보·건의: GitHub 이슈 작성 화면을 현재 위치 정보와 함께 엽니다 */
+(function () {
+  const REPO = "https://github.com/kgg1226/isms-p-mapping/issues/new", btn = $("btn-fb"), menu = $("fbmenu");
+  const where = () => {
+    const h = sel ? ($("head").textContent || "").trim() : "";
+    return {
+      title: sel ? (sel.includes(":") ? h : label(sel)) : "",
+      lines: ["- 항목: " + (h || "선택 안 함"),
+        "- 기준: " + (numMode === "basic" ? "일반 인증 101개" : "간편인증 62개"),
+        "- 화면: " + (innerWidth <= 600 ? "좁은 화면(휴대폰)" : "넓은 화면") + ", " + (/github\.io$/.test(location.hostname) ? "github.io" : "Claude 아티팩트")]
+    };
+  };
+  const url = (kind) => {
+    const w = where(), bug = kind === "bug";
+    const body = bug
+      ? ["## 어디에서 생겼나요", ...w.lines, "", "## 무엇이 문제인가요", "(예: 할 일에 적힌 문서 이름이 안내서와 다릅니다 / 버튼을 눌러도 반응이 없습니다)", "", "## 바르게 고친 내용 또는 근거", "(알고 있으면 적어 주세요. 안내서 쪽수나 링크도 좋습니다)"]
+      : ["## 어디에 대한 건의인가요", ...w.lines, "", "## 건의 내용", "", "## 필요한 이유", "(이 기능이나 내용이 있으면 무엇이 쉬워지는지 적어 주세요)"];
+    const q = new URLSearchParams({ title: (bug ? "[오류] " : "[건의] ") + w.title, labels: bug ? "bug" : "enhancement", body: body.join("\n") });
+    return REPO + "?" + q.toString();
+  };
+  const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  btn.addEventListener("click", e => {
+    e.stopPropagation();
+    if (!menu.hidden) { close(); return; }
+    $("fb-bug").href = url("bug"); $("fb-idea").href = url("idea");
+    menu.style.top = innerWidth <= 600 ? Math.round(btn.getBoundingClientRect().bottom + 8) + "px" : "";
+    menu.hidden = false; btn.setAttribute("aria-expanded", "true"); $("fb-bug").focus();
+  });
+  menu.addEventListener("click", e => { e.stopPropagation(); if (e.target.closest("a")) setTimeout(close, 0); });
+  document.addEventListener("click", () => { if (!menu.hidden) close(); });
+  addEventListener("scroll", () => { if (!menu.hidden && innerWidth <= 600) close(); }, { passive: true });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) { close(); btn.focus(); } });
 })();
 </script>
 </body>
