@@ -74,7 +74,7 @@ header h1{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.02em;l
 </style>
 <div class="top">
 <header>
-  <div><h1 style="display:inline">ISMS-P 연동 지도</h1><span class="scope" id="scope">간편인증 62개 항목</span></div>
+  <div><h1 style="display:inline">ISMS-P 연동 지도</h1><span class="scope" id="scope">간편인증 62개 항목</span><span class="scope hid" id="hidden-n" hidden></span></div>
   <div class="tools">
     <select id="num-mode" aria-label="항목 번호 체계"><option value="simple">기준: 간편인증(별표 7의2) 62개</option><option value="basic">기준: 일반 인증 101개</option></select>
     <button id="btn-view" type="button">두 열로 보기</button>
@@ -309,6 +309,15 @@ main.g{grid-template-columns:minmax(0,1fr) 340px}
 .chip.m-t{background:var(--c-task);border-color:var(--c-task);color:#1A2238}
 .chip.m-td{border-color:var(--c-task);color:var(--ink)}
 .chip.m-d{border-style:dashed;border-color:var(--c-task);color:var(--ink)}
+.chip.inf{border-style:dashed;border-color:var(--muted);color:var(--ink)}
+.basis{margin:8px 0 6px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;font-size:13px}
+.basis.b{border-left-style:dashed;border-left-color:var(--muted);background:transparent;border:1px dashed var(--line);border-left:3px dashed var(--muted)}
+.basis b{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:2px}
+.basis q{display:block;quotes:"“" "”";color:var(--ink)}
+.basis small{display:block;color:var(--muted);font-size:11.5px;margin-top:3px}
+.basis p{margin:6px 0 0;color:var(--ink);font-size:12.5px}
+#map .edge.inf{stroke-dasharray:5 4}
+.scope.hid{margin-left:6px}
 .card h3 button.jump{border:none;background:none;padding:0;color:var(--muted);font-weight:600;font-size:13px;text-align:left}
 .row{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;font-size:14px;padding:2px 0}
 .row span:first-child{font-size:13px}
@@ -375,6 +384,7 @@ const COLORS = { "빨강": "#D8452F", "주황": "#EF8A27", "노랑": "#DDB100", 
   const paint = () => { dot.style.background = COLORS[s.value]; }; s.addEventListener("change", paint); paint();
 })();
 const FIELDS = { all: "전체", approval: "승인", docs: "문서", domain: "분야", from: "관리체계 항목" };
+let basis = {}, hiddenN = 0;
 let db = null, items = [], links = [], pre = {}, groups = [], sel = null, editing = false, canWrite = true, editId = null, got = { i: false, l: false };
 let crit = {}, gdom = {}, numMode = "simple", allItems = [], allLinks = [], dbItems = [], dbLinks = [], dbPre = {}, seed = null, seedDone = false;
 const seedOn = () => !!seed && !seedDone;
@@ -404,9 +414,11 @@ function applyMode() {
   const sb = document.getElementById("seedbar"); if (sb) sb.hidden = !(basic && seedOn());
   const sv = document.getElementById("seed-save"); if (sv) sv.hidden = !canWrite || !db;
   items = allItems.filter(i => basic || !isG(i.code));
-  links = allLinks.filter(l => basic || (!isG(l.from) && !isG(l.to)));
+  const inMode = allLinks.filter(l => basic || (!isG(l.from) && !isG(l.to)));
+  links = inMode.filter(l => !(basis[l.id] && basis[l.id].v !== "A")); hiddenN = inMode.length - links.length;
   applyCrit();
   const sc = document.getElementById("scope"); if (sc) sc.textContent = (basic ? "일반 인증 " : "간편인증 ") + items.length + "개 항목";
+  const hn = document.getElementById("hidden-n"); if (hn) { hn.hidden = !hiddenN; hn.textContent = "원문 근거로 확인되지 않은 할 일 " + hiddenN + "개 숨김"; hn.title = "인증기준 안내서 원문과 대조해 근거가 확인된 할 일만 보여 줍니다"; }
   const lg = document.getElementById("lg-only"); if (lg) lg.hidden = !basic;
 }
 const shown = code => numMode === "basic" && crit[code] ? crit[code].basic : code;
@@ -430,6 +442,7 @@ const str = v => typeof v === "string" ? v : "";
 const inc = (s, t) => s.toLowerCase().includes(t);
 const item = code => items.find(i => i.code === code);
 const linkById = id => links.find(l => l.id === id);
+const isInf = l => !!(l && basis[l.id] && basis[l.id].v === "B");
 const label = code => { const i = item(code); return i ? shown(code) + " " + i.name : code; };
 const split = s => s.split(",").map(x => x.replace(/\(.*?\)/g, "").trim()).filter(Boolean);
 const docsOf = l => split(l.docs), evOf = l => split(l.evidence);
@@ -525,6 +538,7 @@ function drawRefs(j) {
   $("refs").hidden = false;
 }
 fetch("data/advice-ext.json").then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.tips)) { extTips = j.tips.map((t, i) => ({ id: str(t.id), target: str(t.target) || "all", title: str(t.title), text: str(t.text), src: "ext", ref: str(t.ref), ext: true, at: 1e15 + i })); defects = j.defects || {}; defSrc = str(j.source); applyTips(); if (got.i && got.l) render(); } }).catch(() => {});
+fetch("data/basis.json").then(r => r.ok ? r.json() : null).then(j => { if (j && j.links && typeof j.links === "object") { basis = j.links; applyMode(); if (got.i && got.l) { render(); if (/^항목 /.test($("status").textContent)) setStatus("항목 " + items.length + "개, 할 일 " + links.length + "개"); } } }).catch(() => {});
 fetch("data/wording.json").then(r => r.ok ? r.json() : null).then(j => { if (j && j.tips && j.links) { wording = j; applyTips(); applyMode(); if (got.i && got.l) render(); } }).catch(() => {});
 async function saveFixes() {
   const btn = $("fix-save"); if (!db || !fixJobs.length || btn.disabled) return;
@@ -780,13 +794,13 @@ function drawGraph() {
   const nodes = [], edges = [], named = new Map(), used = new Set();
   const kindOf = id => id.startsWith("task:") ? "task" : id.startsWith("doc:") ? "doc" : id.startsWith("ev:") ? "ev" : kind({ type: "item", group: (item(id) || {}).group, code: id });
   const add = (a, b, flow) => { if (!show[kindOf(a)] || !show[kindOf(b)]) return; const k = a + "|" + b; if (seen.has(k)) return; seen.add(k); edges.push({ source: a, target: b, flow: !!flow, tag: kindOf(a) === "mgmt" ? "m" : b.startsWith("doc:") ? "d" : b.startsWith("ev:") ? "e" : "i", far: !flow && !(kindOf(a) === "task" && !/^(task|doc|ev):/.test(b)) }); deg[a] = (deg[a] || 0) + 1; deg[b] = (deg[b] || 0) + 1; };
-  const ok = l => !!l && !!item(l.from) && !!item(l.to);
+  const ok = l => !!l && !!item(l.from) && !!item(l.to), infE = new Set();
   links.forEach(l => {
     if (!ok(l)) return;
     used.add(l.from); used.add(l.to);
     const t = "task:" + l.id, ds = docsOf(l).map(d => "doc:" + d), es = evOf(l).map(d => "ev:" + d);
     named.set(t, l.task); ds.concat(es).forEach(x => named.set(x, x.slice(x.indexOf(":") + 1)));
-    if (show.task) { add(l.from, t); add(t, l.to); ds.concat(es).forEach(x => add(t, x)); }
+    if (show.task) { add(l.from, t); if (isInf(l)) infE.add(l.from + "|" + t); add(t, l.to); ds.concat(es).forEach(x => add(t, x)); }
     else { add(l.from, l.to); ds.forEach(x => { add(l.from, x); add(l.to, x); }); es.forEach(x => add(l.to, x)); }
   });
   if (show.task && show.flow) Object.keys(pre).forEach(to => { if (ok(linkById(to)) && ok(linkById(pre[to]))) add("task:" + pre[to], "task:" + to, true); });
@@ -821,7 +835,7 @@ function drawGraph() {
   gz.selectAll("text.zone-t").data(zl).join("text").attr("class", "zone-t").each(function (z) {
     z.lines.forEach((t, i) => d3.select(this).append("tspan").attr("x", z.x + 14).attr("y", z.y + 22 + i * 17).text(t));
   });
-  gLine = root.append("g").selectAll("path").data(edges).join("path").attr("class", e => (e.flow ? "edge flow" : e.far ? "edge far" : "edge") + " k-" + e.tag).attr("marker-end", e => e.flow ? "url(#arr)" : null);
+  gLine = root.append("g").selectAll("path").data(edges).join("path").attr("class", e => (e.flow ? "edge flow" : e.far ? "edge far" : "edge") + " k-" + e.tag + (infE.has(e.source + "|" + e.target) || (e.source && e.source.id && infE.has(e.source.id + "|" + e.target.id)) ? " inf" : "")).attr("marker-end", e => e.flow ? "url(#arr)" : null);
   gBun = root.append("g").attr("class", "bundles"); gPlan = plan;
   gNode = root.append("g").selectAll("g").data(nodes).join("g").attr("class", d => (d.only ? "gonly " : "") + "node gn k-" + kind(d)).attr("tabindex", 0).attr("role", "button")
     .attr("aria-label", d => d.type === "item" ? label(d.code) : ({ doc: "문서 ", ev: "증적 ", task: "할 일 " })[d.type] + d.name);
@@ -894,7 +908,7 @@ function drawColumns() {
   });
   mine.forEach((l, i) => {
     const a = pos[l.from], b = pos[l.to], y = ys[i] + 18;
-    svg.appendChild(svgEl("path", { d: curve(240, a.y + 18, 300, y), fill: "none", stroke: "var(--accent)", "stroke-width": 2 }));
+    svg.appendChild(svgEl("path", Object.assign({ d: curve(240, a.y + 18, 300, y), fill: "none", stroke: "var(--accent)", "stroke-width": 2 }, isInf(l) ? { "stroke-dasharray": "5 4" } : {})));
     svg.appendChild(svgEl("path", { d: curve(640, y, 720, b.y + 18), fill: "none", stroke: "var(--accent)", "stroke-width": 2 }));
   });
   items.forEach(n => {
@@ -1006,7 +1020,18 @@ function renderCards() {
     const meta = document.createElement("div"); meta.className = "meta";
     const m = modeOf(l), chip = (t, c) => { const s = document.createElement("span"); s.className = "chip " + (c || ""); s.textContent = t; meta.appendChild(s); };
     chip(({ t: "양식 그대로", td: "양식에 값 정해 넣음", d: "직접 작성" })[m] || "", "m-" + m); if (l.approval) chip("승인 " + l.approval);
+    const bz = basis[l.id];
+    if (bz && bz.v === "B") chip("추론 연결", "inf"); else if (!bz && Object.keys(basis).length) chip("원문 대조 전", "inf");
     card.appendChild(meta);
+    if (bz && bz.quote) {
+      const q = document.createElement("div"); q.className = "basis" + (bz.v === "B" ? " b" : "");
+      const qh = document.createElement("b"); qh.textContent = bz.v === "B" ? "원문 근거 (도착 항목만)" : "원문 근거";
+      const qt = document.createElement("q"); qt.textContent = bz.quote;
+      const qs = document.createElement("small"); qs.textContent = bz.sec === "별표 7의2" ? "간편인증 세부점검항목(별표 7의2)" : "인증기준 안내서(2023. 11.) " + bz.page + " · " + bz.sec;
+      q.append(qh, qt, qs);
+      if (bz.v === "B" && bz.note) { const qn = document.createElement("p"); qn.textContent = "추론으로 이은 이유: " + ({ 1: "원문의 '책임자'를 이 항목이 말하는 주체로 보았습니다.", 2: "적용하려면 대상부터 알아야 하므로 이 항목에 묶었습니다.", 3: "비슷한 개념이라 이 항목에 붙였습니다." }[bz.kind] || "") + " 원문과 다른 점: " + bz.note + "."; q.appendChild(qn); }
+      card.appendChild(q);
+    }
     const p = linkById(pre[l.id]), next = links.filter(x => pre[x.id] === l.id).map(x => x.task).join(", ");
     [["정할 것", decideOf(l)], ["쓰는 문서", l.docs], ["남길 증적", l.evidence]].concat(p ? [["먼저 할 일", p.task]] : []).concat(next ? [["다음 할 일", next]] : []).forEach(([k, v]) => {
       const r = document.createElement("div"); r.className = "row";
