@@ -726,7 +726,7 @@ function wrapName(nm, w, fs) {
 }
 // areas are stacked full width (관리체계, 보호대책, 개인정보); each 분야 is a box; each item is a labelled row with its 할 일 squares beneath
 function shelfPlan(nodes, domName, toOf, W) {
-  const PAD = 12, GAP = 12, TS = 24, IR = 30, TR = 24, HEAD = 52, doms = {}, zones = [], areas = [], tasksOf = {}, byId = {};
+  const PAD = 12, GAP = 12, TS = 32, IR = 30, TR = 30, HEAD = 52, doms = {}, zones = [], areas = [], tasksOf = {}, byId = {};
   const num = (p, q) => String(p).localeCompare(String(q), undefined, { numeric: true });
   nodes.forEach(n => { byId[n.id] = n; });
   nodes.forEach(n => { if (n.type === "task" && byId[toOf(n)]) (tasksOf[toOf(n)] || (tasksOf[toOf(n)] = [])).push(n); });
@@ -766,8 +766,8 @@ function shelfPlan(nodes, domName, toOf, W) {
   let y = top; const shelves = [];
   [["doc", "문서"], ["ev", "증적"]].forEach(([t, name]) => {
     const list = nodes.filter(n => n.type === t).sort((p, q) => (q.deg || 0) - (p.deg || 0) || num(p.id, q.id)); if (!list.length) return;
-    const SW = W - 40, per = Math.max(1, Math.floor((SW - 150) / 28)), rows = Math.ceil(list.length / per), h = rows * 30 + 16;
-    list.forEach((n, i) => { n.hx = 20 + 150 + (i % per) * 28 + 10; n.hy = y + 8 + Math.floor(i / per) * 30 + 15; });
+    const SW = W - 40, SX = 46, SY = 42, per = Math.max(1, Math.floor((SW - 150) / SX)), rows = Math.ceil(list.length / per), h = rows * SY + 20;
+    list.forEach((n, i) => { n.hx = 20 + 150 + (i % per) * SX + 14; n.hy = y + 10 + Math.floor(i / per) * SY + SY / 2; });
     shelves.push({ id: t, x: 20, y, w: SW, h, title: name + " " + list.length + "개" }); y += h + 12;
   });
   return { zones, areas, shelves, H: y + 8 };
