@@ -675,7 +675,7 @@ function restyle() {
   gLab.classed("lab", isLab).classed("brief", d => crowded && d.type === "item" && d.id !== focus && !(d.lw > 0)).classed("dim", d => !!focus && !q && !lit(d));
   gLine.classed("on", e => !e.flow && hot(e))
     .classed("dim", e => q ? !(q.has(e.source.id) || q.has(e.target.id)) : !!focus && !hot(e))
-    .classed("off", e => compact && e.far && !hot(e));
+    .classed("off", e => compact && !e.flow && !hot(e));
 }
 
 function goTo(id) {
